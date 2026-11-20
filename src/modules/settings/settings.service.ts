@@ -59,13 +59,18 @@ export function guardarAjuste(db: Db, clave: ClaveAjuste, valor: unknown) {
 
 /**
  * Ajustes visibles para la app (los internos, como la versión de sesión, no se exponen).
- * Los tipos de notificación se combinan con los valores por defecto para incluir tipos nuevos.
+ * Los objetos se combinan con sus valores por defecto para incluir campos y tipos nuevos.
  */
 export function ajustesPublicos(db: Db) {
   return {
     baseCurrency: leerAjuste<string>(db, 'base_currency'),
     debtReminderDays: leerAjuste<number[]>(db, 'debt_reminder_days'),
-    quietHours: leerAjuste<typeof AJUSTES_POR_DEFECTO.quiet_hours>(db, 'quiet_hours'),
+    // Se combina con el valor por defecto: ajustes guardados en versiones anteriores pueden no
+    // tener campos agregados después (p. ej. `enabled`).
+    quietHours: {
+      ...AJUSTES_POR_DEFECTO.quiet_hours,
+      ...leerAjuste<Partial<typeof AJUSTES_POR_DEFECTO.quiet_hours>>(db, 'quiet_hours'),
+    },
     notificationTypes: {
       ...AJUSTES_POR_DEFECTO.notification_types,
       ...leerAjuste<Record<string, boolean>>(db, 'notification_types'),

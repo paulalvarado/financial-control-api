@@ -143,6 +143,16 @@ describe('alertas de cuotas', () => {
   });
 });
 
+describe('ajustes guardados por versiones anteriores', () => {
+  it('completa campos nuevos con sus valores por defecto', async () => {
+    const { pedir, db } = await sesionDePrueba();
+    const { guardarAjuste } = await import('../src/modules/settings/settings.service.js');
+    guardarAjuste(db, 'quiet_hours', { start: '23:00', end: '06:00' }); // formato viejo, sin `enabled`
+    const ajustes = (await pedir('GET', '/settings')).body.data;
+    expect(ajustes.quietHours).toEqual({ enabled: true, start: '23:00', end: '06:00' });
+  });
+});
+
 describe('push y centro de notificaciones', () => {
   it('registra dispositivos sin duplicar y marca avisos como leídos', async () => {
     const { pedir } = await sesionDePrueba();
