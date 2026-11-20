@@ -9,10 +9,19 @@ import { secureHeaders } from 'hono/secure-headers';
 import { env } from './config/env.js';
 import type { Db } from './db/client.js';
 import { logger } from './lib/logger.js';
+import { requerirSesion } from './middlewares/auth.js';
 import { manejarError, noEncontradoHandler } from './middlewares/error-handler.js';
 import { protegerOrigen } from './middlewares/origin-guard.js';
+import { rutasCuentas } from './modules/accounts/accounts.routes.js';
 import { rutasAuth } from './modules/auth/auth.routes.js';
+import { rutasCategorias } from './modules/categories/categories.routes.js';
+import { rutasDashboard } from './modules/dashboard/dashboard.routes.js';
+import { rutasDeudas } from './modules/debts/debts.routes.js';
 import { rutasHealth } from './modules/health/health.routes.js';
+import { rutasMovimientos } from './modules/transactions/transactions.routes.js';
+
+/** Cualquier sub-aplicación Hono de un módulo (con su propio esquema de rutas). */
+type ModuloRutas = Parameters<Hono['route']>[1];
 
 /** Construye la app Hono. Recibe la BD para poder usar una en memoria en las pruebas. */
 export function crearApp({ db, sqlite }: { db: Db; sqlite: BetterSqlite3.Database }) {
@@ -36,7 +45,23 @@ export function crearApp({ db, sqlite }: { db: Db; sqlite: BetterSqlite3.Databas
     logger.debug(`${c.req.method} ${c.req.path} ${c.res.status} ${Math.round(performance.now() - t0)}ms`);
   });
 
-  const v1 = new Hono().route('/health', rutasHealth(sqlite)).route('/auth', rutasAuth(db));
+  const sesion = requerirSesion(db);
+  /**
+   * Envuelve un módulo para exigir sesión. El middleware queda limitado a la ruta donde se monta
+   * el módulo (p. ej. /api/v1/accounts/*), así no afecta a /health ni a /auth/login.
+   */
+  const protegida = (modulo: ModuloRutas) => new Hono().use(sesion).route('/', modulo);
+
+  // Rutas públicas (el módulo de auth protege internamente /me y /logout-all).
+  const v1 = new Hono()
+    .route('/health', rutasHealth(sqlite))
+    .route('/auth', rutasAuth(db))
+    // Rutas privadas: exigen la cookie de sesión del administrador.
+    .route('/dashboard', protegida(rutasDashboard(db)))
+    .route('/accounts', protegida(rutasCuentas(db)))
+    .route('/categories', protegida(rutasCategorias(db)))
+    .route('/transactions', protegida(rutasMovimientos(db)))
+    .route('/debts', protegida(rutasDeudas(db)));
 
   app.route('/api/v1', v1);
   app.notFound(noEncontradoHandler);
