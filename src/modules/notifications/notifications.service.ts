@@ -68,6 +68,7 @@ export async function notificar(db: Db, aviso: NuevoAviso): Promise<Notification
       url: creado.url ?? '/notificaciones',
       type: creado.type,
       notificationId: creado.id,
+      entityId: creado.entityId ?? undefined,
       tag: creado.entityType && creado.entityId ? `${creado.entityType}-${creado.entityId}` : creado.type,
     });
     if (resultado === 'token-invalido') {

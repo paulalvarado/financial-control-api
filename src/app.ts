@@ -21,6 +21,8 @@ import { presupuestosEnRiesgo, revisarPresupuestosEnSegundoPlano } from './modul
 import { rutasCategorias } from './modules/categories/categories.routes.js';
 import { rutasDashboard } from './modules/dashboard/dashboard.routes.js';
 import { rutasDeudas } from './modules/debts/debts.routes.js';
+import { rutasDetectados, rutasGmail, rutasReglasCorreo } from './modules/gmail/gmail.routes.js';
+import { pendientesDashboard } from './modules/gmail/gmail.service.js';
 import { rutasHealth } from './modules/health/health.routes.js';
 import { rutasNotificaciones, rutasPush } from './modules/notifications/notifications.routes.js';
 import { contarNoLeidas } from './modules/notifications/notifications.service.js';
@@ -73,7 +75,7 @@ export function crearApp({ db, sqlite }: { db: Db; sqlite: BetterSqlite3.Databas
         rutasDashboard(db, {
           // Otros módulos aportan bloques al dashboard sin que este dependa de ellos.
           proximosPagos: [proximosRecurrentes],
-          extras: [presupuestosEnRiesgo, (d) => ({ unreadNotifications: contarNoLeidas(d) })],
+          extras: [presupuestosEnRiesgo, pendientesDashboard, (d) => ({ unreadNotifications: contarNoLeidas(d) })],
         }),
       ),
     )
@@ -88,6 +90,9 @@ export function crearApp({ db, sqlite }: { db: Db; sqlite: BetterSqlite3.Databas
     .route('/settings', protegida(rutasAjustes(db)))
     .route('/reports', protegida(rutasReportes(db)))
     .route('/backups', protegida(rutasRespaldos(sqlite)))
+    .route('/gmail', protegida(rutasGmail(db)))
+    .route('/email-rules', protegida(rutasReglasCorreo(db)))
+    .route('/detected-expenses', protegida(rutasDetectados(db)))
     // Ejecución manual del job diario (útil para probar alertas sin esperar al cron).
     .route(
       '/jobs',

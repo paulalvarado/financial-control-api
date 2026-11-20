@@ -16,3 +16,5 @@ process.env.ADMIN_USERNAME = 'admin';
 process.env.ADMIN_PASSWORD_HASH = hashSync(CONTRASENA_PRUEBA, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
 process.env.JWT_SECRET = 'secreto-de-pruebas-con-mas-de-32-caracteres';
 process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
+process.env.GOOGLE_CLIENT_ID = 'cliente-de-prueba.apps.googleusercontent.com';
+process.env.GOOGLE_CLIENT_SECRET = 'secreto-de-prueba';

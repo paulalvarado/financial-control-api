@@ -43,9 +43,17 @@ Reglas:
 - No usar `drizzle-kit push` (salta el historial de migraciones).
 - En producción las migraciones se aplican automáticamente al arrancar el contenedor (`server.ts` llama a `migrate()` antes de escuchar).
 
+## Migraciones existentes
+
+| Migración | Contenido |
+|-----------|-----------|
+| `0000_inicial` | accounts, categories, transactions, debts, debt_payments, settings |
+| `0001_planificacion_y_alertas` | recurring_rules, budgets, budget_alerts, push_devices, notifications |
+| `0002_gmail` | gmail_accounts, email_rules, detected_expenses |
+
 ## Seeds
 
-`npm run db:seed` es idempotente (usa `INSERT ... ON CONFLICT DO NOTHING`) y carga:
+El seed corre solo al arrancar la API y también con `npm run db:seed`; es idempotente (usa `INSERT ... ON CONFLICT DO NOTHING`) y carga:
 - Categorías de gasto: Comida, Supermercado, Transporte, Vivienda, Servicios, Salud, Educación, Entretenimiento, Suscripciones, Ropa, Regalos, Pago de deudas, Otros.
 - Categorías de ingreso: Salario, Freelance, Ventas, Reembolsos, Otros ingresos.
 - Categoría de sistema: Ajuste de saldo.

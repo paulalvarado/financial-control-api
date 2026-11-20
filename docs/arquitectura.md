@@ -18,14 +18,15 @@ financial-control-api/
 │   │   ├── migrate.ts          # aplicarMigraciones(db) desde ./drizzle
 │   │   └── seed.ts             # sembrar(db): categorías por defecto y ajustes (idempotente)
 │   ├── modules/                # Un directorio por funcionalidad: <modulo>.routes / .service / .schemas
-│   │   ├── auth/               # login, logout, logout-all, me                       ✅ fase 1
-│   │   ├── health/             # GET /health                                         ✅ fase 1
-│   │   ├── settings/           # leerAjuste / guardarAjuste                          ✅ fase 1
-│   │   ├── accounts/  categories/  transactions/  debts/  dashboard/                  fase 2
-│   │   ├── recurring/  budgets/  push/  notifications/                                fase 3
-│   │   ├── reports/                                                                   fase 4
-│   │   └── gmail/  email-rules/  detected-expenses/                                   fase 5
-│   ├── jobs/                   # Croner (fase 3): debt-due, recurring, monthly-summary, backup, gmail-sync
+│   │   ├── auth/  health/  settings/                                  fase 1
+│   │   ├── accounts/  categories/  transactions/  debts/  dashboard/   fase 2
+│   │   ├── recurring/  budgets/  notifications/ (incluye /push)       fase 3
+│   │   ├── reports/  backups/                                          fase 4
+│   │   └── gmail/ (gmail, email-rules, detected-expenses)              fase 5
+│   ├── jobs/
+│   │   ├── index.ts            # registrarJobs(db, extras): Croner con APP_TIMEZONE y protect
+│   │   ├── alertas.job.ts      # cuotas por vencer, recurrentes y resumen mensual
+│   │   └── backup.job.ts       # VACUUM INTO + retención; listar/descargar respaldos
 │   ├── middlewares/
 │   │   ├── auth.ts             # requerirSesion(db): cookie JWT + versión de sesión + renovación deslizante
 │   │   ├── origin-guard.ts     # Anti-CSRF: Origin permitido y escrituras solo en JSON
@@ -54,7 +55,7 @@ financial-control-api/
 └── tsconfig.json
 ```
 
-Previstos para fases siguientes en `lib/`: `money.ts` (centavos), `dates.ts` (cortes de mes en APP_TIMEZONE), `crypto.ts` (AES-256-GCM para Gmail) y `firebase.ts` (envío push).
+Otras librerías en `lib/`: `dates.ts` (fechas contables y zona horaria), `schemas.ts` (Zod comunes), `money.ts` (formato), `debt-math.ts` (calendario y proyección de deudas), `google-auth.ts` (token de cuenta de servicio), `fcm.ts` (push HTTP v1), `crypto.ts` (AES-256-GCM), `gmail.ts` (OAuth y Gmail REST) y `email-parse.ts` (extracción de montos de correos). Las que son lógica pura tienen pruebas en `tests/`.
 
 ## Documentación del código
 

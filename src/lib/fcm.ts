@@ -19,6 +19,8 @@ export interface MensajePush {
   url?: string;
   type: string;
   notificationId?: number;
+  /** Id de la entidad relacionada (p. ej. el gasto detectado, para aprobarlo desde la notificación). */
+  entityId?: number;
   /** Agrupa avisos del mismo tema: uno nuevo reemplaza al anterior en la bandeja. */
   tag?: string;
 }
@@ -47,9 +49,11 @@ export async function enviarPush(tokenDispositivo: string, mensaje: MensajePush)
       [ALCANCE_FCM],
     );
     const data = Object.fromEntries(
-      Object.entries({ ...mensaje, notificationId: mensaje.notificationId?.toString() }).filter(
-        ([, v]) => v !== undefined,
-      ),
+      Object.entries({
+        ...mensaje,
+        notificationId: mensaje.notificationId?.toString(),
+        entityId: mensaje.entityId?.toString(),
+      }).filter(([, v]) => v !== undefined),
     ) as Record<string, string>;
 
     const respuesta = await fetch(`https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`, {

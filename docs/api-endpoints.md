@@ -7,7 +7,7 @@ Base: `/api/v1`. Todas las rutas requieren sesión salvo las marcadas con 🔓.
 - JSON en petición y respuesta; escrituras exigen `Content-Type: application/json`.
 - Montos en **centavos enteros** (`amountCents`), fechas `YYYY-MM-DD`, instantes ISO 8601 UTC.
 - Propiedades en `camelCase`.
-- Listas paginadas por cursor: `?limit=50&cursor=<id>` → `{ "data": [...], "nextCursor": "123" | null }`.
+- Lista paginada de movimientos: `?limit=30&cursor=<fecha_id>` → `{ "data": { "items": [...], "nextCursor": "2026-11-05_12" | null } }`.
 - Objeto único: `{ "data": {...} }`.
 - Errores:
   ```json
@@ -95,7 +95,7 @@ Base: `/api/v1`. Todas las rutas requieren sesión salvo las marcadas con 🔓.
 ## Reportes (fase 4)
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| GET | `/reports/by-category?from&to&kind=expense` | Totales por categoría |
+| GET | `/reports/by-category?from&to&kind=expense` | `{ totalCents, items[] }` (subcategorías sumadas a su madre) |
 | GET | `/reports/monthly?months=12` | Ingresos vs gastos por mes |
 | GET | `/reports/debt-evolution?months=12` | Deuda total por mes |
 | GET | `/reports/export.csv?from&to` | Exportación CSV |
@@ -107,14 +107,40 @@ Base: `/api/v1`. Todas las rutas requieren sesión salvo las marcadas con 🔓.
 | GET | `/push/devices` | Dispositivos registrados |
 | DELETE | `/push/devices/:id` | Revocar |
 | POST | `/push/test` | Enviar notificación de prueba |
-| GET | `/notifications?unread=true` | Historial / centro de notificaciones |
+| GET | `/push/status` | `{ configured }`: si la API tiene la cuenta de servicio de Firebase |
+| GET | `/notifications?unread=true` | `{ items, unreadCount }` (máx. 50) |
 | POST | `/notifications/:id/read` · `/notifications/read-all` | Marcar como leídas |
 
 ## Ajustes
 | Método | Ruta | Descripción |
 |--------|------|-------------|
 | GET | `/settings` | Todas las preferencias |
-| PATCH | `/settings` | Actualizar preferencias (moneda, alertas, silencio, etc.) |
+| PATCH | `/settings` | `{ debtReminderDays?, quietHours?, notificationTypes? }` |
+
+## Respaldos (fase 4)
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| GET | `/backups` | Respaldos disponibles `{ name, date, sizeBytes }` |
+| POST | `/backups` | Crea (o reemplaza) el respaldo de hoy |
+| GET | `/backups/:nombre` | Descarga el `.db` (nombre validado contra el patrón) |
+
+## Jobs
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| POST | `/jobs/daily` | Ejecuta ahora las alertas diarias (cuotas, recurrentes, resumen) |
 
 ## Gmail (fase 5)
-Ver [docs/07-integracion-gmail.md](../../docs/07-integracion-gmail.md#endpoints-previstos).
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| GET | `/gmail/status` | `{ configured, connected, email, lastSyncAt, pendingCount }` |
+| GET | `/gmail/connect-url` | URL de consentimiento de Google (con `state` firmado, 10 min) |
+| GET | `/gmail/callback` | Google vuelve aquí; guarda el token cifrado y redirige a `APP_URL/ajustes/gmail?gmail=…` |
+| POST | `/gmail/sync` | Sincroniza ahora → `{ checked, detected }` |
+| DELETE | `/gmail` | Desconecta (revoca y borra el token) |
+| GET · POST | `/email-rules` | Reglas por remitente |
+| PATCH · DELETE | `/email-rules/:id` | Editar / eliminar |
+| POST | `/email-rules/test` | `{ amountRegex, merchantRegex?, subject?, text }` → `{ matched, amountCents, merchant }` |
+| GET | `/detected-expenses?status=pending` | Gastos detectados |
+| POST | `/detected-expenses/:id/approve` | `{ amountCents?, categoryId?, accountId?, date?, description? }` → crea el movimiento (origen `gmail`) |
+| POST | `/detected-expenses/:id/reject` | Descarta |
+| POST | `/detected-expenses/approve-all` | Aprueba los que tienen categoría y cuenta sugeridas y no parecen duplicados |
