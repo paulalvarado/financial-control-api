@@ -18,8 +18,7 @@ API REST de Financial Control. Corre **siempre en Docker** (desarrollo y producc
 ```bash
 cd financial-control-api
 docker compose up --build --watch     # API en http://localhost:3000
-docker compose exec api npm run db:migrate
-docker compose exec api npm run db:seed
+# Migraciones y datos iniciales se aplican solos al arrancar el contenedor.
 ```
 
 ## Documentación general

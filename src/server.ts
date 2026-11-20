@@ -1,24 +1,30 @@
 /**
- * Punto de entrada de la API: aplica migraciones, levanta el servidor HTTP y gestiona el
- * cierre ordenado del proceso dentro de Docker.
+ * Punto de entrada de la API: aplica migraciones y datos iniciales, levanta el servidor HTTP
+ * y gestiona el cierre ordenado del proceso dentro de Docker.
  */
 import { serve } from '@hono/node-server';
 import { crearApp } from './app.js';
 import { env } from './config/env.js';
 import { db, sqlite } from './db/client.js';
 import { aplicarMigraciones } from './db/migrate.js';
+import { sembrar } from './db/seed.js';
 import { logger } from './lib/logger.js';
 
 // 1. Migraciones pendientes antes de aceptar tráfico.
 aplicarMigraciones(db);
 logger.info('Migraciones al día');
 
-// 2. Servidor HTTP.
+// 2. Datos iniciales (categorías y ajustes). Es idempotente: solo inserta lo que falte, así
+//    producción queda lista sin tener que entrar al contenedor a ejecutar `db:seed`.
+sembrar(db);
+logger.info('Datos iniciales verificados');
+
+// 3. Servidor HTTP.
 const servidor = serve({ fetch: crearApp({ db, sqlite }).fetch, port: env.PORT, hostname: '0.0.0.0' }, (info) => {
   logger.info(`API escuchando en http://localhost:${info.port} (${env.NODE_ENV})`);
 });
 
-// 3. Jobs programados: se registran en fases posteriores (src/jobs).
+// 4. Jobs programados: se registran en fases posteriores (src/jobs).
 
 // Cierre ordenado: Docker envía SIGTERM al detener el contenedor.
 /** Deja de aceptar conexiones, cierra SQLite y termina; fuerza la salida a los 10 s. */

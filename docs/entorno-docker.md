@@ -92,8 +92,8 @@ services:
 ## Primera puesta en marcha
 
 ```bash
-docker compose up --build --watch              # construye la imagen y levanta la API (aplica migraciones)
-docker compose exec api npm run db:seed        # en otra terminal: categorías y ajustes por defecto
+docker compose up --build --watch              # construye la imagen y levanta la API (aplica migraciones y datos iniciales)
+# El seed corre solo al arrancar (es idempotente); npm run db:seed sigue disponible a mano.
 curl http://localhost:3000/api/v1/health       # {"data":{"status":"ok","database":"ok",...}}
 ```
 
