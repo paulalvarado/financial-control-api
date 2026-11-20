@@ -34,6 +34,26 @@ export function hoy(zona: string = env.APP_TIMEZONE, ahora = new Date()): string
   );
 }
 
+/**
+ * Hora actual `HH:MM` (24 h) en APP_TIMEZONE (o la zona indicada).
+ */
+export function horaActual(zona: string = env.APP_TIMEZONE, ahora = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: zona,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(ahora);
+}
+
+/**
+ * true si `hora` (HH:MM) está dentro de la franja [inicio, fin). Soporta franjas que cruzan la
+ * medianoche (22:00–07:00).
+ */
+export function enFranjaHoraria(hora: string, inicio: string, fin: string): boolean {
+  return inicio <= fin ? hora >= inicio && hora < fin : hora >= inicio || hora < fin;
+}
+
 /** Mes `YYYY-MM` de una fecha. */
 export function mesDe(fecha: string): string {
   return fecha.slice(0, 7);

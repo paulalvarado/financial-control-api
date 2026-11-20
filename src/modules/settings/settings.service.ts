@@ -10,12 +10,26 @@ export const AJUSTES_POR_DEFECTO = {
   base_currency: 'USD',
   session_version: 1,
   alerts_hour: '08:00',
-  debt_reminder_days: [3, 0],
-  quiet_hours: { start: '22:00', end: '07:00' },
-} as const;
+  /** Días antes del vencimiento en que se avisa una cuota (0 = el mismo día). */
+  debt_reminder_days: [3, 0] as number[],
+  /** Franja sin push: las alertas se guardan pero no se envían al teléfono. */
+  quiet_hours: { enabled: true, start: '22:00', end: '07:00' },
+  /** Tipos de notificación activos. */
+  notification_types: {
+    debt_due: true,
+    recurring_due: true,
+    recurring_created: true,
+    budget_threshold: true,
+    monthly_summary: true,
+    detected_expense: true,
+  } as Record<string, boolean>,
+};
 
 /** Claves de ajustes válidas. */
 export type ClaveAjuste = keyof typeof AJUSTES_POR_DEFECTO;
+
+/** Ajustes que el usuario puede ver y modificar desde la app. */
+export const AJUSTES_EDITABLES = ['debt_reminder_days', 'quiet_hours', 'notification_types'] as const;
 
 /**
  * Lee un ajuste; si no existe en la base, devuelve su valor por defecto.
@@ -41,4 +55,20 @@ export function guardarAjuste(db: Db, clave: ClaveAjuste, valor: unknown) {
     .values({ key: clave, value: valor })
     .onConflictDoUpdate({ target: settings.key, set: { value: valor, updatedAt: new Date().toISOString() } })
     .run();
+}
+
+/**
+ * Ajustes visibles para la app (los internos, como la versión de sesión, no se exponen).
+ * Los tipos de notificación se combinan con los valores por defecto para incluir tipos nuevos.
+ */
+export function ajustesPublicos(db: Db) {
+  return {
+    baseCurrency: leerAjuste<string>(db, 'base_currency'),
+    debtReminderDays: leerAjuste<number[]>(db, 'debt_reminder_days'),
+    quietHours: leerAjuste<typeof AJUSTES_POR_DEFECTO.quiet_hours>(db, 'quiet_hours'),
+    notificationTypes: {
+      ...AJUSTES_POR_DEFECTO.notification_types,
+      ...leerAjuste<Record<string, boolean>>(db, 'notification_types'),
+    },
+  };
 }

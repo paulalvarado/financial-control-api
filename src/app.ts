@@ -8,16 +8,24 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { env } from './config/env.js';
 import type { Db } from './db/client.js';
+import { ejecutarAlertasDiarias } from './jobs/alertas.job.js';
 import { logger } from './lib/logger.js';
 import { requerirSesion } from './middlewares/auth.js';
 import { manejarError, noEncontradoHandler } from './middlewares/error-handler.js';
 import { protegerOrigen } from './middlewares/origin-guard.js';
 import { rutasCuentas } from './modules/accounts/accounts.routes.js';
 import { rutasAuth } from './modules/auth/auth.routes.js';
+import { rutasPresupuestos } from './modules/budgets/budgets.routes.js';
+import { presupuestosEnRiesgo, revisarPresupuestosEnSegundoPlano } from './modules/budgets/budgets.service.js';
 import { rutasCategorias } from './modules/categories/categories.routes.js';
 import { rutasDashboard } from './modules/dashboard/dashboard.routes.js';
 import { rutasDeudas } from './modules/debts/debts.routes.js';
 import { rutasHealth } from './modules/health/health.routes.js';
+import { rutasNotificaciones, rutasPush } from './modules/notifications/notifications.routes.js';
+import { contarNoLeidas } from './modules/notifications/notifications.service.js';
+import { rutasRecurrentes } from './modules/recurring/recurring.routes.js';
+import { proximosRecurrentes } from './modules/recurring/recurring.service.js';
+import { rutasAjustes } from './modules/settings/settings.routes.js';
 import { rutasMovimientos } from './modules/transactions/transactions.routes.js';
 
 /** Cualquier sub-aplicación Hono de un módulo (con su propio esquema de rutas). */
@@ -57,11 +65,35 @@ export function crearApp({ db, sqlite }: { db: Db; sqlite: BetterSqlite3.Databas
     .route('/health', rutasHealth(sqlite))
     .route('/auth', rutasAuth(db))
     // Rutas privadas: exigen la cookie de sesión del administrador.
-    .route('/dashboard', protegida(rutasDashboard(db)))
+    .route(
+      '/dashboard',
+      protegida(
+        rutasDashboard(db, {
+          // Otros módulos aportan bloques al dashboard sin que este dependa de ellos.
+          proximosPagos: [proximosRecurrentes],
+          extras: [presupuestosEnRiesgo, (d) => ({ unreadNotifications: contarNoLeidas(d) })],
+        }),
+      ),
+    )
     .route('/accounts', protegida(rutasCuentas(db)))
     .route('/categories', protegida(rutasCategorias(db)))
-    .route('/transactions', protegida(rutasMovimientos(db)))
-    .route('/debts', protegida(rutasDeudas(db)));
+    .route('/transactions', protegida(rutasMovimientos(db, revisarPresupuestosEnSegundoPlano(db))))
+    .route('/debts', protegida(rutasDeudas(db)))
+    .route('/recurring', protegida(rutasRecurrentes(db)))
+    .route('/budgets', protegida(rutasPresupuestos(db)))
+    .route('/notifications', protegida(rutasNotificaciones(db)))
+    .route('/push', protegida(rutasPush(db)))
+    .route('/settings', protegida(rutasAjustes(db)))
+    // Ejecución manual del job diario (útil para probar alertas sin esperar al cron).
+    .route(
+      '/jobs',
+      protegida(
+        new Hono().post('/daily', async (c) => {
+          await ejecutarAlertasDiarias(db);
+          return c.json({ data: { ok: true } });
+        }),
+      ),
+    );
 
   app.route('/api/v1', v1);
   app.notFound(noEncontradoHandler);

@@ -4,13 +4,18 @@
  */
 import { relations } from 'drizzle-orm';
 import { accounts } from './accounts.js';
+import { budgetAlerts, budgets } from './budgets.js';
 import { categories } from './categories.js';
 import { debtPayments, debts } from './debts.js';
+import { recurringRules } from './recurring.js';
 import { transactions } from './transactions.js';
 
 export * from './accounts.js';
+export * from './budgets.js';
 export * from './categories.js';
 export * from './debts.js';
+export * from './notifications.js';
+export * from './recurring.js';
 export * from './settings.js';
 export * from './transactions.js';
 
@@ -38,4 +43,18 @@ export const debtsRelations = relations(debts, ({ one, many }) => ({
 export const debtPaymentsRelations = relations(debtPayments, ({ one }) => ({
   debt: one(debts, { fields: [debtPayments.debtId], references: [debts.id] }),
   transaction: one(transactions, { fields: [debtPayments.transactionId], references: [transactions.id] }),
+}));
+
+export const recurringRulesRelations = relations(recurringRules, ({ one }) => ({
+  account: one(accounts, { fields: [recurringRules.accountId], references: [accounts.id] }),
+  category: one(categories, { fields: [recurringRules.categoryId], references: [categories.id] }),
+}));
+
+export const budgetsRelations = relations(budgets, ({ one, many }) => ({
+  category: one(categories, { fields: [budgets.categoryId], references: [categories.id] }),
+  alerts: many(budgetAlerts),
+}));
+
+export const budgetAlertsRelations = relations(budgetAlerts, ({ one }) => ({
+  budget: one(budgets, { fields: [budgetAlerts.budgetId], references: [budgets.id] }),
 }));

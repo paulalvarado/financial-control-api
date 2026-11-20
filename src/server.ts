@@ -8,6 +8,7 @@ import { env } from './config/env.js';
 import { db, sqlite } from './db/client.js';
 import { aplicarMigraciones } from './db/migrate.js';
 import { sembrar } from './db/seed.js';
+import { registrarJobs } from './jobs/index.js';
 import { logger } from './lib/logger.js';
 
 // 1. Migraciones pendientes antes de aceptar tráfico.
@@ -24,12 +25,14 @@ const servidor = serve({ fetch: crearApp({ db, sqlite }).fetch, port: env.PORT, 
   logger.info(`API escuchando en http://localhost:${info.port} (${env.NODE_ENV})`);
 });
 
-// 4. Jobs programados: se registran en fases posteriores (src/jobs).
+// 4. Jobs programados (alertas diarias; respaldos desde la fase 4).
+const detenerJobs = registrarJobs(db);
 
 // Cierre ordenado: Docker envía SIGTERM al detener el contenedor.
 /** Deja de aceptar conexiones, cierra SQLite y termina; fuerza la salida a los 10 s. */
 function cerrar(senal: string) {
   logger.info(`${senal} recibido, cerrando…`);
+  detenerJobs();
   servidor.close(() => {
     sqlite.close();
     process.exit(0);
