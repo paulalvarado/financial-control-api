@@ -15,6 +15,7 @@ import { manejarError, noEncontradoHandler } from './middlewares/error-handler.j
 import { protegerOrigen } from './middlewares/origin-guard.js';
 import { rutasCuentas } from './modules/accounts/accounts.routes.js';
 import { rutasAuth } from './modules/auth/auth.routes.js';
+import { rutasRespaldos } from './modules/backups/backups.routes.js';
 import { rutasPresupuestos } from './modules/budgets/budgets.routes.js';
 import { presupuestosEnRiesgo, revisarPresupuestosEnSegundoPlano } from './modules/budgets/budgets.service.js';
 import { rutasCategorias } from './modules/categories/categories.routes.js';
@@ -25,6 +26,7 @@ import { rutasNotificaciones, rutasPush } from './modules/notifications/notifica
 import { contarNoLeidas } from './modules/notifications/notifications.service.js';
 import { rutasRecurrentes } from './modules/recurring/recurring.routes.js';
 import { proximosRecurrentes } from './modules/recurring/recurring.service.js';
+import { rutasReportes } from './modules/reports/reports.routes.js';
 import { rutasAjustes } from './modules/settings/settings.routes.js';
 import { rutasMovimientos } from './modules/transactions/transactions.routes.js';
 
@@ -84,6 +86,8 @@ export function crearApp({ db, sqlite }: { db: Db; sqlite: BetterSqlite3.Databas
     .route('/notifications', protegida(rutasNotificaciones(db)))
     .route('/push', protegida(rutasPush(db)))
     .route('/settings', protegida(rutasAjustes(db)))
+    .route('/reports', protegida(rutasReportes(db)))
+    .route('/backups', protegida(rutasRespaldos(sqlite)))
     // Ejecución manual del job diario (útil para probar alertas sin esperar al cron).
     .route(
       '/jobs',

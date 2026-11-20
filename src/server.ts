@@ -8,6 +8,7 @@ import { env } from './config/env.js';
 import { db, sqlite } from './db/client.js';
 import { aplicarMigraciones } from './db/migrate.js';
 import { sembrar } from './db/seed.js';
+import { crearRespaldo } from './jobs/backup.job.js';
 import { registrarJobs } from './jobs/index.js';
 import { logger } from './lib/logger.js';
 
@@ -25,8 +26,10 @@ const servidor = serve({ fetch: crearApp({ db, sqlite }).fetch, port: env.PORT, 
   logger.info(`API escuchando en http://localhost:${info.port} (${env.NODE_ENV})`);
 });
 
-// 4. Jobs programados (alertas diarias; respaldos desde la fase 4).
-const detenerJobs = registrarJobs(db);
+// 4. Jobs programados: alertas diarias y respaldo diario de la base.
+const detenerJobs = registrarJobs(db, [
+  { nombre: 'respaldo', cron: env.BACKUP_CRON, ejecutar: () => void crearRespaldo(sqlite) },
+]);
 
 // Cierre ordenado: Docker envía SIGTERM al detener el contenedor.
 /** Deja de aceptar conexiones, cierra SQLite y termina; fuerza la salida a los 10 s. */
