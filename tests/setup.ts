@@ -18,3 +18,8 @@ process.env.JWT_SECRET = 'secreto-de-pruebas-con-mas-de-32-caracteres';
 process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
 process.env.GOOGLE_CLIENT_ID = 'cliente-de-prueba.apps.googleusercontent.com';
 process.env.GOOGLE_CLIENT_SECRET = 'secreto-de-prueba';
+// Push sin configurar: las pruebas nunca deben llamar a Firebase aunque el .env real tenga la
+// cuenta de servicio (docker compose la carga en el contenedor).
+delete process.env.FIREBASE_PROJECT_ID;
+delete process.env.FIREBASE_CLIENT_EMAIL;
+delete process.env.FIREBASE_PRIVATE_KEY;

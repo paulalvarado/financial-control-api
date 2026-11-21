@@ -74,8 +74,14 @@ export async function enviarPush(tokenDispositivo: string, mensaje: MensajePush)
       error?: { status?: string; message?: string; details?: { errorCode?: string }[] };
     } | null;
     const codigo = error?.error?.details?.find((d) => d.errorCode)?.errorCode ?? error?.error?.status;
-    if (respuesta.status === 404 || codigo === 'UNREGISTERED' || codigo === 'INVALID_ARGUMENT') return 'token-invalido';
-    logger.warn('FCM rechazó el envío', { status: respuesta.status, codigo, mensaje: error?.error?.message });
+    const mensajeError = error?.error?.message ?? '';
+    // INVALID_ARGUMENT también se usa para errores del mensaje; solo cuenta si se refiere al token.
+    const tokenInvalido =
+      respuesta.status === 404 ||
+      codigo === 'UNREGISTERED' ||
+      (codigo === 'INVALID_ARGUMENT' && /registration token/i.test(mensajeError));
+    logger.warn('FCM rechazó el envío', { status: respuesta.status, codigo, mensaje: mensajeError, tokenInvalido });
+    if (tokenInvalido) return 'token-invalido';
     return 'error';
   } catch (e) {
     logger.error('No se pudo enviar el push', { error: e instanceof Error ? e.message : String(e) });
