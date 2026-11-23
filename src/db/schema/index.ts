@@ -9,6 +9,7 @@ import { categories } from './categories.js';
 import { debtPayments, debts } from './debts.js';
 import { recurringRules } from './recurring.js';
 import { transactions } from './transactions.js';
+import { wishContributions, wishes } from './wishes.js';
 
 export * from './accounts.js';
 export * from './budgets.js';
@@ -19,6 +20,7 @@ export * from './notifications.js';
 export * from './recurring.js';
 export * from './settings.js';
 export * from './transactions.js';
+export * from './wishes.js';
 
 export const accountsRelations = relations(accounts, ({ many }) => ({
   transactions: many(transactions, { relationName: 'origen' }),
@@ -58,4 +60,13 @@ export const budgetsRelations = relations(budgets, ({ one, many }) => ({
 
 export const budgetAlertsRelations = relations(budgetAlerts, ({ one }) => ({
   budget: one(budgets, { fields: [budgetAlerts.budgetId], references: [budgets.id] }),
+}));
+
+export const wishesRelations = relations(wishes, ({ one, many }) => ({
+  category: one(categories, { fields: [wishes.categoryId], references: [categories.id] }),
+  contributions: many(wishContributions),
+}));
+
+export const wishContributionsRelations = relations(wishContributions, ({ one }) => ({
+  wish: one(wishes, { fields: [wishContributions.wishId], references: [wishes.id] }),
 }));

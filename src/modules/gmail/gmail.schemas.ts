@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { REGEX_MONTO_GENERICA, validarRegex } from '../../lib/email-parse.js';
-import { zCentavos, zFecha, zId, zTextoOpcional } from '../../lib/schemas.js';
+import { parcial, zCentavos, zFecha, zId, zTextoOpcional } from '../../lib/schemas.js';
 
 /** Expresión regular válida y con al menos un grupo de captura. */
 const zRegex = z
@@ -34,7 +34,7 @@ const camposRegla = z.object({
 /** Cuerpo de POST /email-rules. */
 export const esquemaCrearRegla = camposRegla;
 /** Cuerpo de PATCH /email-rules/:id. */
-export const esquemaActualizarRegla = camposRegla.partial();
+export const esquemaActualizarRegla = parcial(camposRegla);
 
 /** Cuerpo de POST /email-rules/test: prueba una regla contra un texto pegado por el usuario. */
 export const esquemaProbarRegla = z.object({

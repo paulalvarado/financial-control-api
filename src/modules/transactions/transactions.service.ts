@@ -13,8 +13,13 @@ import type { Db } from '../../db/client.js';
 import { accounts, categories, type Transaction, transactions } from '../../db/schema/index.js';
 import { conflicto, errorValidacion, noEncontrado } from '../../lib/errors.js';
 import { exigirCuentaActiva } from '../accounts/accounts.service.js';
-import { obtenerCategoria } from '../categories/categories.service.js';
-import type { DatosActualizarMovimiento, DatosCrearMovimiento, FiltrosMovimientos } from './transactions.schemas.js';
+import { categoriaPorNombre, obtenerCategoria } from '../categories/categories.service.js';
+import type {
+  DatosActualizarMovimiento,
+  DatosCrearMovimiento,
+  DatosMovimientoEfectivo,
+  FiltrosMovimientos,
+} from './transactions.schemas.js';
 
 /** Alias de `accounts` para unir la cuenta destino de las transferencias. */
 const cuentaDestino = alias(accounts, 'cuenta_destino');
@@ -197,6 +202,64 @@ export function restaurarMovimiento(db: Db, id: number) {
   if (!borrado) throw noEncontrado('No hay un movimiento eliminado con ese id');
   db.update(transactions).set({ deletedAt: null }).where(eq(transactions.id, id)).run();
   return obtenerMovimiento(db, id);
+}
+
+/**
+ * Retiro o depósito de efectivo: una transferencia entre una cuenta de efectivo y otra cuenta,
+ * más la comisión (si la hay) como gasto en "Comisiones bancarias". Todo en una transacción.
+ *
+ * - Retiro: destino de tipo efectivo (p. ej. cajero: Banco → Efectivo).
+ * - Depósito: origen de tipo efectivo (Efectivo → Banco).
+ * La comisión se carga a la cuenta que no es de efectivo (la del banco).
+ *
+ * @throws 400 si ninguna de las dos cuentas es de efectivo.
+ */
+export function registrarMovimientoEfectivo(db: Db, datos: DatosMovimientoEfectivo) {
+  const tipoDe = (id: number) => {
+    const cuenta = db.select({ type: accounts.type }).from(accounts).where(eq(accounts.id, id)).get();
+    if (!cuenta) throw noEncontrado(`La cuenta ${id} no existe`);
+    return cuenta.type;
+  };
+  const destinoEsEfectivo = tipoDe(datos.toAccountId) === 'cash';
+  const origenEsEfectivo = tipoDe(datos.fromAccountId) === 'cash';
+  if (!destinoEsEfectivo && !origenEsEfectivo) {
+    throw errorValidacion('Una de las dos cuentas debe ser de efectivo', {
+      toAccountId: 'Elige una cuenta de efectivo',
+    });
+  }
+  const esRetiro = destinoEsEfectivo;
+  const cuentaComision = esRetiro ? datos.fromAccountId : datos.toAccountId;
+
+  // better-sqlite3 es síncrono y de una sola conexión: lo creado dentro del callback queda en la
+  // misma transacción y se revierte si algo lanza un error.
+  return db.transaction(() => {
+    const transferencia = crearMovimiento(db, {
+      type: 'transfer',
+      amountCents: datos.amountCents,
+      accountId: datos.fromAccountId,
+      toAccountId: datos.toAccountId,
+      categoryId: null,
+      date: datos.date,
+      description: esRetiro ? 'Retiro de efectivo' : 'Depósito de efectivo',
+      notes: datos.notes,
+    });
+
+    let comision: ReturnType<typeof obtenerMovimiento> | null = null;
+    if (datos.feeCents > 0) {
+      const categoriaId =
+        categoriaPorNombre(db, 'expense', 'Comisiones bancarias') ?? categoriaPorNombre(db, 'expense', 'Otros gastos');
+      if (!categoriaId) throw errorValidacion('No existe la categoría "Comisiones bancarias"');
+      comision = crearMovimiento(db, {
+        type: 'expense',
+        amountCents: datos.feeCents,
+        accountId: cuentaComision,
+        categoryId: categoriaId,
+        date: datos.date,
+        description: esRetiro ? 'Comisión por retiro' : 'Comisión por depósito',
+      });
+    }
+    return { transfer: transferencia, fee: comision };
+  });
 }
 
 /**

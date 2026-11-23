@@ -3,7 +3,7 @@
  */
 import { z } from 'zod';
 import { ORIGENES_MOVIMIENTO, TIPOS_MOVIMIENTO } from '../../db/schema/index.js';
-import { zCentavos, zFecha, zId, zTextoOpcional } from '../../lib/schemas.js';
+import { parcial, zCentavos, zCentavosNoNegativo, zFecha, zId, zTextoOpcional } from '../../lib/schemas.js';
 
 /** Campos editables de un movimiento. */
 const camposMovimiento = {
@@ -21,7 +21,7 @@ const camposMovimiento = {
 export const esquemaCrearMovimiento = z.object(camposMovimiento);
 
 /** Cuerpo de PATCH /transactions/:id. */
-export const esquemaActualizarMovimiento = z.object(camposMovimiento).partial();
+export const esquemaActualizarMovimiento = parcial(z.object(camposMovimiento));
 
 /** Query de GET /transactions (filtros + paginación por cursor). */
 export const esquemaListarMovimientos = z.object({
@@ -39,6 +39,24 @@ export const esquemaListarMovimientos = z.object({
     .optional(),
 });
 
+/**
+ * Cuerpo de POST /transactions/cash: retiro (banco → efectivo) o depósito (efectivo → banco),
+ * con la comisión opcional que cobra el banco o el cajero.
+ */
+export const esquemaMovimientoEfectivo = z
+  .object({
+    fromAccountId: zId,
+    toAccountId: zId,
+    amountCents: zCentavos,
+    feeCents: zCentavosNoNegativo.default(0),
+    date: zFecha,
+    notes: zTextoOpcional(500),
+  })
+  .refine((d) => d.fromAccountId !== d.toAccountId, {
+    message: 'La cuenta destino debe ser distinta',
+    path: ['toAccountId'],
+  });
+
 /** Query de GET /transactions/suggest-category. */
 export const esquemaSugerirCategoria = z.object({
   q: z.string().trim().min(2).max(60),
@@ -48,3 +66,4 @@ export const esquemaSugerirCategoria = z.object({
 export type DatosCrearMovimiento = z.infer<typeof esquemaCrearMovimiento>;
 export type DatosActualizarMovimiento = z.infer<typeof esquemaActualizarMovimiento>;
 export type FiltrosMovimientos = z.infer<typeof esquemaListarMovimientos>;
+export type DatosMovimientoEfectivo = z.infer<typeof esquemaMovimientoEfectivo>;

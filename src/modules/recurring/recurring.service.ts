@@ -1,11 +1,15 @@
 /**
  * Servicio de recurrentes: reglas de ingresos y gastos fijos, registro de sus ocurrencias y el
  * proceso diario que crea los automáticos y recuerda los manuales.
+ *
+ * Una ocurrencia puede llegar antes de su fecha (`earlyDays`): el salario del 15 que cae el 13.
+ * Desde ese día se pide confirmarla; al confirmarla antes se registra con la fecha real en que
+ * llegó y la regla avanza a su siguiente fecha programada (no a partir del día en que llegó).
  */
 import { and, asc, desc, eq, getTableColumns, lte } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import { accounts, categories, type RecurringRule, recurringRules, transactions } from '../../db/schema/index.js';
-import { diasEntre, hoy, sumarDias, sumarMeses } from '../../lib/dates.js';
+import { anclaQuincena, diasEntre, hoy, siguienteQuincena, sumarDias, sumarMeses } from '../../lib/dates.js';
 import { errorValidacion, noEncontrado } from '../../lib/errors.js';
 import { formatearDinero } from '../../lib/money.js';
 import { exigirCuentaActiva } from '../accounts/accounts.service.js';
@@ -28,11 +32,36 @@ export function siguienteFecha(fecha: string, frecuencia: RecurringRule['frequen
       return sumarDias(fecha, 7);
     case 'biweekly':
       return sumarDias(fecha, 14);
+    case 'semimonthly':
+      return siguienteQuincena(fecha);
     case 'yearly':
       return sumarMeses(fecha, 12, diaDelMes ?? undefined);
     default:
       return sumarMeses(fecha, 1, diaDelMes ?? undefined);
   }
+}
+
+/**
+ * Ajusta la próxima fecha a la frecuencia: en quincenal debe ser un día 15 o un fin de mes
+ * (si se elige el 13, la ocurrencia es la del 15).
+ */
+function normalizarFecha(fecha: string, frecuencia: RecurringRule['frequency']) {
+  return frecuencia === 'semimonthly' ? anclaQuincena(fecha) : fecha;
+}
+
+/**
+ * Primer día en que la ocurrencia pendiente se puede confirmar (`nextDate − earlyDays`).
+ */
+export function inicioVentana(regla: Pick<RecurringRule, 'nextDate' | 'earlyDays'>) {
+  return sumarDias(regla.nextDate, -regla.earlyDays);
+}
+
+/**
+ * Fecha con la que se registra una ocurrencia si no se indica otra: hoy si llegó antes de su
+ * fecha; si se confirma el mismo día o después, su fecha programada.
+ */
+export function fechaDeRegistro(nextDate: string, fechaHoy: string) {
+  return fechaHoy < nextDate ? fechaHoy : nextDate;
 }
 
 /** Valida cuenta activa y que la categoría corresponda al tipo. */
@@ -73,7 +102,11 @@ export function crearRecurrente(db: Db, datos: DatosCrearRecurrente) {
   validarRegla(db, datos);
   return db
     .insert(recurringRules)
-    .values({ ...datos, dayOfMonth: datos.dayOfMonth ?? Number(datos.nextDate.slice(8, 10)) })
+    .values({
+      ...datos,
+      nextDate: normalizarFecha(datos.nextDate, datos.frequency),
+      dayOfMonth: datos.dayOfMonth ?? Number(datos.nextDate.slice(8, 10)),
+    })
     .returning()
     .get();
 }
@@ -82,7 +115,14 @@ export function crearRecurrente(db: Db, datos: DatosCrearRecurrente) {
 export function actualizarRecurrente(db: Db, id: number, cambios: DatosActualizarRecurrente) {
   const actual = obtenerRecurrente(db, id);
   validarRegla(db, { ...actual, ...cambios });
-  return db.update(recurringRules).set(cambios).where(eq(recurringRules.id, id)).returning().get();
+  const frecuencia = cambios.frequency ?? actual.frequency;
+  const nextDate = normalizarFecha(cambios.nextDate ?? actual.nextDate, frecuencia);
+  return db
+    .update(recurringRules)
+    .set({ ...cambios, nextDate })
+    .where(eq(recurringRules.id, id))
+    .returning()
+    .get();
 }
 
 /** Elimina una regla (los movimientos ya registrados se conservan). */
@@ -92,9 +132,11 @@ export function eliminarRecurrente(db: Db, id: number) {
 }
 
 /**
- * Registra la ocurrencia pendiente como movimiento y avanza la regla a la siguiente fecha.
+ * Registra (confirma) la ocurrencia pendiente como movimiento y avanza la regla a la siguiente
+ * fecha programada. Se puede confirmar antes de su fecha, p. ej. cuando el salario llega antes.
  *
- * @param ajustes Monto, fecha o cuenta de esta ocurrencia si difieren de la regla.
+ * @param ajustes Monto, fecha o cuenta de esta ocurrencia si difieren de la regla. Sin fecha, se
+ *   usa {@link fechaDeRegistro}.
  */
 export function registrarOcurrencia(
   db: Db,
@@ -113,7 +155,7 @@ export function registrarOcurrencia(
         amountCents: ajustes.amountCents ?? regla.amountCents,
         accountId: cuenta,
         categoryId: regla.categoryId,
-        date: ajustes.date ?? regla.nextDate,
+        date: ajustes.date ?? fechaDeRegistro(regla.nextDate, hoy()),
         description: regla.name,
         source: 'recurring',
         recurringRuleId: regla.id,
@@ -161,10 +203,126 @@ export function proximosRecurrentes(db: Db, desde: string, hasta: string): Proxi
     }));
 }
 
+/** Ingreso recurrente que ya puede haber llegado y espera la confirmación del usuario. */
+export interface IngresoPorConfirmar {
+  id: number;
+  name: string;
+  amountCents: number;
+  accountName: string;
+  /** Fecha programada de la ocurrencia. */
+  expectedDate: string;
+  /** Desde cuándo puede llegar. */
+  windowStart: string;
+  /** Días hasta la fecha programada (negativo si ya pasó). */
+  daysLeft: number;
+  mode: RecurringRule['mode'];
+}
+
+/**
+ * Ingresos activos cuya ocurrencia ya entró en su ventana (`nextDate − earlyDays ≤ hoy`), incluidos
+ * los atrasados: "¿Ya te llegó el salario?". Los automáticos solo aparecen antes de su fecha (ese
+ * día se registran solos).
+ */
+export function ingresosPorConfirmar(db: Db, fechaHoy = hoy()): IngresoPorConfirmar[] {
+  return db
+    .select({ ...getTableColumns(recurringRules), accountName: accounts.name })
+    .from(recurringRules)
+    .innerJoin(accounts, eq(recurringRules.accountId, accounts.id))
+    .where(and(eq(recurringRules.active, true), eq(recurringRules.type, 'income')))
+    .orderBy(asc(recurringRules.nextDate))
+    .all()
+    .filter((r) => inicioVentana(r) <= fechaHoy && (r.mode === 'remind' || r.nextDate > fechaHoy))
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      amountCents: r.amountCents,
+      accountName: r.accountName,
+      expectedDate: r.nextDate,
+      windowStart: inicioVentana(r),
+      daysLeft: diasEntre(fechaHoy, r.nextDate),
+      mode: r.mode,
+    }));
+}
+
+/** Proveedor del dashboard: `incomeToConfirm` (ingresos que esperan confirmación). */
+export function ingresosPorConfirmarDashboard(db: Db) {
+  return { incomeToConfirm: ingresosPorConfirmar(db) };
+}
+
+/** Nombres de los meses para los avisos. */
+const MESES = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];
+
+/** Fecha corta para avisos: "15 de noviembre". */
+function fechaAviso(fecha: string) {
+  return `${Number(fecha.slice(8, 10))} de ${MESES[Number(fecha.slice(5, 7)) - 1]}`;
+}
+
+/**
+ * Aviso de recordatorio de una regla según los días que faltan para su fecha, o null si ese día
+ * no toca avisar:
+ * - Inicio de la ventana, si puede llegar antes ("puede llegar desde hoy"), también en automáticos.
+ * - Día anterior (solo si no puede llegar antes) y el mismo día, en modo recordatorio.
+ * - Ingresos en modo recordatorio: un día después, si sigue sin confirmarse.
+ */
+export function avisoRecordatorio(
+  regla: Pick<RecurringRule, 'name' | 'type' | 'amountCents' | 'nextDate' | 'earlyDays' | 'mode'>,
+  dias: number,
+): { title: string; body: string } | null {
+  const ingreso = regla.type === 'income';
+  const monto = formatearDinero(regla.amountCents);
+  const fecha = fechaAviso(regla.nextDate);
+
+  if (regla.earlyDays > 0 && dias === regla.earlyDays) {
+    return {
+      title: ingreso ? `${regla.name}: puede llegar desde hoy` : `${regla.name}: ya puedes pagarlo`,
+      body:
+        regla.mode === 'auto'
+          ? `Esperado el ${fecha} (${monto}). Si llega antes, confírmalo; si no, se registra solo ese día.`
+          : `Esperado el ${fecha} (${monto}). Confírmalo cuando lo veas en tu cuenta.`,
+    };
+  }
+  if (regla.mode === 'auto') return null;
+  if (dias === 1 && regla.earlyDays === 0) {
+    return {
+      title: `Mañana toca: ${regla.name}`,
+      body: `${ingreso ? 'Ingreso' : 'Pago'} estimado de ${monto}. Regístralo con un toque.`,
+    };
+  }
+  if (dias === 0) {
+    return {
+      title: `Hoy toca: ${regla.name}`,
+      body: ingreso
+        ? `¿Ya te llegó? Confírmalo con un toque (${monto}).`
+        : `Pago estimado de ${monto}. Regístralo con un toque.`,
+    };
+  }
+  if (dias === -1 && ingreso) {
+    return {
+      title: `${regla.name} sigue sin confirmar`,
+      body: `Esperado el ${fecha}. Confírmalo cuando llegue o sáltalo si no llegará.`,
+    };
+  }
+  return null;
+}
+
 /**
  * Proceso diario:
  * - Modo `auto`: registra todas las ocurrencias con fecha ≤ hoy y avisa cada una.
- * - Modo `remind`: avisa el día anterior y el mismo día de la ocurrencia.
+ * - Recordatorios según {@link avisoRecordatorio} (el de "puede llegar desde hoy" también aplica
+ *   a los automáticos, que se pueden confirmar antes de su fecha).
  *
  * Es idempotente: los avisos llevan `dedupeKey` y las reglas avanzan al registrarse.
  */
@@ -177,7 +335,7 @@ export async function procesarRecurrentes(db: Db, fechaHoy = hoy()) {
         const actual = obtenerRecurrente(db, regla.id);
         if (actual.nextDate > fechaHoy) break;
         const fecha = actual.nextDate;
-        registrarOcurrencia(db, regla.id);
+        registrarOcurrencia(db, regla.id, { date: fecha });
         await notificar(db, {
           type: 'recurring_created',
           title: regla.type === 'income' ? 'Ingreso registrado' : 'Gasto registrado',
@@ -188,19 +346,19 @@ export async function procesarRecurrentes(db: Db, fechaHoy = hoy()) {
           dedupeKey: `recurring_created:${regla.id}:${fecha}`,
         });
       }
-      continue;
     }
 
-    const dias = diasEntre(fechaHoy, regla.nextDate);
-    if (dias === 0 || dias === 1) {
+    const actual = obtenerRecurrente(db, regla.id);
+    const dias = diasEntre(fechaHoy, actual.nextDate);
+    const aviso = avisoRecordatorio(actual, dias);
+    if (aviso) {
       await notificar(db, {
         type: 'recurring_due',
-        title: dias === 0 ? `Hoy toca: ${regla.name}` : `Mañana toca: ${regla.name}`,
-        body: `${regla.type === 'income' ? 'Ingreso' : 'Pago'} estimado de ${formatearDinero(regla.amountCents)}. Regístralo con un toque.`,
-        url: '/recurrentes',
+        ...aviso,
+        url: actual.type === 'income' ? '/' : '/recurrentes',
         entityType: 'recurring',
-        entityId: regla.id,
-        dedupeKey: `recurring_due:${regla.id}:${regla.nextDate}:${dias}`,
+        entityId: actual.id,
+        dedupeKey: `recurring_due:${actual.id}:${actual.nextDate}:${dias}`,
       });
     }
   }

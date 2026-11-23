@@ -9,7 +9,8 @@ import { transactions } from './transactions.js';
 
 export const DIRECCIONES_DEUDA = ['i_owe', 'owed_to_me'] as const;
 export const TIPOS_DEUDA = ['loan', 'credit_card', 'personal', 'mortgage', 'other'] as const;
-export const FRECUENCIAS_DEUDA = ['weekly', 'biweekly', 'monthly', 'single'] as const;
+/** `biweekly` = cada 14 días; `semimonthly` = quincenal (días 15 y fin de mes). */
+export const FRECUENCIAS_DEUDA = ['weekly', 'biweekly', 'semimonthly', 'monthly', 'single'] as const;
 export const ESTADOS_DEUDA = ['active', 'paid', 'cancelled'] as const;
 
 /**

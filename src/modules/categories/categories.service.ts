@@ -112,3 +112,15 @@ export function categoriaDeSistema(db: Db, kind: 'income' | 'expense', nombre: s
     .where(and(eq(categories.kind, kind), eq(categories.name, nombre), eq(categories.isSystem, true)))
     .get()?.id;
 }
+
+/**
+ * Id de una categoría (de sistema o no) por tipo y nombre exacto, p. ej. las sembradas
+ * "Comisiones bancarias" u "Otros gastos". Devuelve undefined si no existe.
+ */
+export function categoriaPorNombre(db: Db, kind: 'income' | 'expense', nombre: string) {
+  return db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(and(eq(categories.kind, kind), eq(categories.name, nombre)))
+    .get()?.id;
+}

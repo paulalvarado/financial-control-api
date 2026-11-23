@@ -2,12 +2,19 @@
  * Cálculos de deudas sin acceso a base de datos (fáciles de probar):
  * calendario de cuotas y proyección de pago con interés (amortización francesa).
  */
-import { sumarDias, sumarMeses } from './dates.js';
+import { sumarDias, sumarMeses, sumarQuincenas } from './dates.js';
 
-export type FrecuenciaDeuda = 'weekly' | 'biweekly' | 'monthly' | 'single';
+/** `biweekly` = cada 14 días; `semimonthly` = quincenal los días 15 y fin de mes. */
+export type FrecuenciaDeuda = 'weekly' | 'biweekly' | 'semimonthly' | 'monthly' | 'single';
 
 /** Periodos de pago por año según la frecuencia. */
-export const PERIODOS_POR_ANIO: Record<FrecuenciaDeuda, number> = { weekly: 52, biweekly: 26, monthly: 12, single: 1 };
+export const PERIODOS_POR_ANIO: Record<FrecuenciaDeuda, number> = {
+  weekly: 52,
+  biweekly: 26,
+  semimonthly: 24,
+  monthly: 12,
+  single: 1,
+};
 
 /** Límite de periodos simulados (100 años mensuales) para no ciclar si la cuota no cubre el interés. */
 const MAX_PERIODOS = 1200;
@@ -23,7 +30,8 @@ interface CalendarioDeuda {
  *
  * - Mensual con día de pago: la primera cuota es el primer día de pago posterior al inicio.
  * - Mensual sin día de pago: un mes después del inicio, y así sucesivamente.
- * - Semanal / quincenal: cada 7 / 14 días desde el inicio.
+ * - Semanal / cada 2 semanas: cada 7 / 14 días desde el inicio.
+ * - Quincenal: los días 15 y fin de mes posteriores al inicio.
  * - Pago único: no tiene calendario (null).
  */
 export function fechaDeCuota(deuda: CalendarioDeuda, n: number): string | null {
@@ -35,6 +43,8 @@ export function fechaDeCuota(deuda: CalendarioDeuda, n: number): string | null {
       return sumarDias(inicio, 7 * n);
     case 'biweekly':
       return sumarDias(inicio, 14 * n);
+    case 'semimonthly':
+      return sumarQuincenas(inicio, n);
     case 'monthly': {
       const dia = deuda.dueDay ?? Number(inicio.slice(8, 10));
       let primera = sumarMeses(inicio, 0, dia);

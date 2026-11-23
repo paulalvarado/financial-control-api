@@ -3,7 +3,7 @@
  */
 import { z } from 'zod';
 import { DIRECCIONES_DEUDA, ESTADOS_DEUDA, FRECUENCIAS_DEUDA, TIPOS_DEUDA } from '../../db/schema/index.js';
-import { zCentavos, zCentavosNoNegativo, zFecha, zId, zTextoOpcional } from '../../lib/schemas.js';
+import { parcial, zCentavos, zCentavosNoNegativo, zFecha, zId, zTextoOpcional } from '../../lib/schemas.js';
 
 /** Campos de una deuda. Sirven tanto para deudas nuevas como para las iniciadas hace tiempo. */
 const camposDeuda = z.object({
@@ -34,7 +34,7 @@ export const esquemaCrearDeuda = camposDeuda.refine(
 );
 
 /** Cuerpo de PATCH /debts/:id. */
-export const esquemaActualizarDeuda = camposDeuda.partial().extend({ status: z.enum(ESTADOS_DEUDA).optional() });
+export const esquemaActualizarDeuda = parcial(camposDeuda).extend({ status: z.enum(ESTADOS_DEUDA).optional() });
 
 /** Query de GET /debts. */
 export const esquemaListarDeudas = z.object({

@@ -34,7 +34,7 @@ Base: `/api/v1`. Todas las rutas requieren sesión salvo las marcadas con 🔓.
 ## Dashboard
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| GET | `/dashboard?month=2026-11` | Patrimonio, totales del mes, próximos pagos, deuda total, presupuestos en riesgo, pendientes de aprobar, últimos movimientos |
+| GET | `/dashboard?month=2026-11` | Patrimonio, efectivo (`cashCents`), ingresos por confirmar (`incomeToConfirm`: ingresos en su ventana `nextDate − earlyDays ≤ hoy`), totales del mes, próximos pagos, deuda total, presupuestos en riesgo, pendientes de aprobar, deseo principal (`wishes`), últimos movimientos |
 
 ## Cuentas
 | Método | Ruta | Descripción |
@@ -64,6 +64,7 @@ Base: `/api/v1`. Todas las rutas requieren sesión salvo las marcadas con 🔓.
 | DELETE | `/transactions/:id` | Borrado lógico |
 | POST | `/transactions/:id/restore` | Deshacer borrado |
 | GET | `/transactions/suggest-category?q=uber` | Categoría sugerida por historial |
+| POST | `/transactions/cash` | Retiro o depósito de efectivo `{ fromAccountId, toAccountId, amountCents, feeCents?, date, notes? }` → `{ transfer, fee }`. Una de las cuentas debe ser `cash`; la comisión va a "Comisiones bancarias" en la cuenta que no es de efectivo |
 
 ## Deudas
 | Método | Ruta | Descripción |
@@ -77,12 +78,26 @@ Base: `/api/v1`. Todas las rutas requieren sesión salvo las marcadas con 🔓.
 | DELETE | `/debts/:id/payments/:paymentId` | Anular pago y su movimiento |
 | GET | `/debts/:id/simulate?extraCents=5000` | Proyección con abono extra mensual |
 
+## Deseos (fase 6)
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| GET | `/wishes?status=active` | Lista con `savedCents`, `remainingCents`, `percentSaved` |
+| GET | `/wishes/capacity` | `{ basis, months[], averageIncomeCents, averageExpenseCents, freeCents, suggestedPercent, suggestedMonthlyCents }` |
+| POST | `/wishes` | Crear `{ name, priceCents, categoryId?, priority?, annualInterestRateBp?, targetDate?, url?, notes? }` |
+| GET | `/wishes/:id` | Detalle con `contributions[]` |
+| PATCH | `/wishes/:id` | Editar; `status` solo `active`/`cancelled` (409 si ya fue comprado) |
+| DELETE | `/wishes/:id` | Elimina con sus aportes |
+| GET | `/wishes/:id/plan?monthlyCents=` | Plan por frecuencia: `options[] { frequency, perPeriodCents, cash, installments, target }` y `recommendation { kind, frequency, interestAvoidedCents }`. Sin `monthlyCents` usa el sugerido |
+| POST | `/wishes/:id/contributions` | Apartar `{ amountCents, date?, notes? }` (solo deseos activos) |
+| DELETE | `/wishes/:id/contributions/:contributionId` | Quitar un aporte |
+| POST | `/wishes/:id/purchase` | `{ mode: 'none' }` · `{ mode: 'cash', accountId, categoryId?, amountCents? }` · `{ mode: 'installments', frequency, installments, installmentCents, annualInterestRateBp?, downPaymentCents?, accountId?, categoryId?, counterparty? }` |
+
 ## Recurrentes (fase 3)
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| GET · POST | `/recurring` | Listar / crear |
+| GET · POST | `/recurring` | Listar / crear. `frequency`: `weekly` · `biweekly` · `semimonthly` (15 y fin de mes; `nextDate` se ajusta al 15 o fin de mes) · `monthly` · `yearly`. `earlyDays` (0–15): días antes en que puede llegar |
 | PATCH · DELETE | `/recurring/:id` | Editar / eliminar |
-| POST | `/recurring/:id/register` | Registrar la ocurrencia actual como movimiento |
+| POST | `/recurring/:id/register` | Registrar (confirmar) la ocurrencia actual `{ amountCents?, date?, accountId? }`. Sin `date`: hoy si es antes de `nextDate` (llegó antes), si no `nextDate`. La regla avanza a su siguiente fecha programada |
 | POST | `/recurring/:id/skip` | Saltar la ocurrencia actual |
 
 ## Presupuestos (fase 3)

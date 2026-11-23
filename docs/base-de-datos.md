@@ -50,6 +50,8 @@ Reglas:
 | `0000_inicial` | accounts, categories, transactions, debts, debt_payments, settings |
 | `0001_planificacion_y_alertas` | recurring_rules, budgets, budget_alerts, push_devices, notifications |
 | `0002_gmail` | gmail_accounts, email_rules, detected_expenses |
+| `0003_deseos` | wishes, wish_contributions |
+| `0004_salario_quincenal` | `recurring_rules.early_days`; recurrentes `biweekly` → `semimonthly` (datos) |
 
 ## Seeds
 

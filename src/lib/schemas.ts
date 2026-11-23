@@ -52,3 +52,20 @@ export const zBooleanoQuery = z
   .enum(['true', 'false'])
   .transform((v) => v === 'true')
   .optional();
+
+/**
+ * Versión parcial de un objeto para los PATCH, **sin valores por defecto**.
+ *
+ * En Zod 4, `.partial()` conserva los `.default()`: un `PATCH { active: false }` rellenaría los
+ * campos omitidos con su valor por defecto y los sobrescribiría (p. ej. la frecuencia volvería a
+ * "mensual"). Aquí cada campo con valor por defecto se reemplaza por su tipo interno opcional,
+ * así lo que no se envía queda `undefined` y no se toca.
+ */
+export function parcial<T extends z.ZodRawShape>(objeto: z.ZodObject<T>) {
+  const tipoParcial = objeto.partial();
+  const forma: Record<string, z.ZodType> = {};
+  for (const [clave, campo] of Object.entries(objeto.shape) as [string, z.ZodType][]) {
+    forma[clave] = (campo instanceof z.ZodDefault ? (campo.unwrap() as z.ZodType) : campo).optional();
+  }
+  return z.object(forma) as unknown as typeof tipoParcial;
+}

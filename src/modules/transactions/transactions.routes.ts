@@ -9,6 +9,7 @@ import {
   esquemaActualizarMovimiento,
   esquemaCrearMovimiento,
   esquemaListarMovimientos,
+  esquemaMovimientoEfectivo,
   esquemaSugerirCategoria,
 } from './transactions.schemas.js';
 import {
@@ -17,6 +18,7 @@ import {
   eliminarMovimiento,
   listarMovimientos,
   obtenerMovimiento,
+  registrarMovimientoEfectivo,
   restaurarMovimiento,
   sugerirCategoria,
 } from './transactions.service.js';
@@ -33,6 +35,7 @@ export type AlGuardarMovimiento = (movimiento: {
  * - GET    /                   → lista con filtros; `{ items, nextCursor }`
  * - GET    /suggest-category   → `?q=uber&type=expense` → `{ categoryId }`
  * - POST   /                   → crear
+ * - POST   /cash               → retiro o depósito de efectivo (transferencia + comisión opcional)
  * - GET    /:id                → detalle
  * - PATCH  /:id                → editar
  * - DELETE /:id                → borrado lógico
@@ -53,6 +56,11 @@ export function rutasMovimientos(db: Db, alGuardar?: AlGuardarMovimiento) {
       const movimiento = crearMovimiento(db, c.req.valid('json'));
       alGuardar?.(movimiento);
       return c.json({ data: movimiento }, 201);
+    })
+    .post('/cash', validar('json', esquemaMovimientoEfectivo), (c) => {
+      const resultado = registrarMovimientoEfectivo(db, c.req.valid('json'));
+      if (resultado.fee) alGuardar?.(resultado.fee);
+      return c.json({ data: resultado }, 201);
     })
     .get('/:id', validar('param', zParamId), (c) => c.json({ data: obtenerMovimiento(db, c.req.valid('param').id) }))
     .patch('/:id', validar('param', zParamId), validar('json', esquemaActualizarMovimiento), (c) => {

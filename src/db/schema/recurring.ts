@@ -8,8 +8,11 @@ import { booleano, columnasBase } from './_columnas.js';
 import { accounts } from './accounts.js';
 import { categories } from './categories.js';
 
-/** Frecuencias de repetición. */
-export const FRECUENCIAS_RECURRENTE = ['weekly', 'biweekly', 'monthly', 'yearly'] as const;
+/**
+ * Frecuencias de repetición. `biweekly` = cada 14 días; `semimonthly` = quincenal, los días 15 y
+ * fin de mes (como se paga el salario en El Salvador).
+ */
+export const FRECUENCIAS_RECURRENTE = ['weekly', 'biweekly', 'semimonthly', 'monthly', 'yearly'] as const;
 /** remind = solo recordar; auto = registrar el movimiento automáticamente. */
 export const MODOS_RECURRENTE = ['remind', 'auto'] as const;
 
@@ -33,6 +36,11 @@ export const recurringRules = sqliteTable(
     /** Próxima ocurrencia pendiente. */
     nextDate: text('next_date').notNull(),
     mode: text('mode', { enum: MODOS_RECURRENTE }).notNull().default('remind'),
+    /**
+     * Días antes de `nextDate` en que la ocurrencia puede llegar (p. ej. el salario que cae el 13
+     * en lugar del 15). Desde ese día se puede confirmar y se pide confirmación.
+     */
+    earlyDays: integer('early_days').notNull().default(0),
     active: booleano('active').notNull().default(true),
     notes: text('notes'),
   },

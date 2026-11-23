@@ -128,6 +128,19 @@ export function patrimonioDisponible(db: Db): number {
   return fila?.total ?? 0;
 }
 
+/**
+ * Dinero en efectivo: suma de saldos de las cuentas activas de tipo `cash` (cuenten o no para el
+ * patrimonio), para mostrar en el dashboard cuánto se tiene "en la mano".
+ */
+export function efectivoDisponible(db: Db): number {
+  const fila = db
+    .select({ total: sql<number>`COALESCE(SUM(${sqlSaldoCuenta}), 0)`.mapWith(Number) })
+    .from(accounts)
+    .where(and(eq(accounts.archived, false), eq(accounts.type, 'cash')))
+    .get();
+  return fila?.total ?? 0;
+}
+
 /** Verifica que una cuenta exista y no esté archivada (para registrar movimientos). */
 export function exigirCuentaActiva(db: Db, id: number) {
   const cuenta = db

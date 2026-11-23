@@ -2,8 +2,19 @@
  * Pruebas de las librerías puras: fechas contables y matemática de deudas.
  */
 import { describe, expect, it } from 'vitest';
-import { diasEntre, esFechaValida, rangoMes, sumarMeses, ultimosMeses } from '../src/lib/dates.js';
+import { z } from 'zod';
+import {
+  anclaQuincena,
+  diasEntre,
+  esFechaValida,
+  rangoMes,
+  siguienteQuincena,
+  sumarMeses,
+  sumarQuincenas,
+  ultimosMeses,
+} from '../src/lib/dates.js';
 import { fechaDeCuota, proyectarPago } from '../src/lib/debt-math.js';
+import { parcial } from '../src/lib/schemas.js';
 
 describe('fechas', () => {
   it('valida fechas reales', () => {
@@ -77,5 +88,41 @@ describe('proyección de pago', () => {
       frecuencia: 'monthly',
     });
     expect(p.pagable).toBe(false);
+  });
+});
+
+describe('quincenas (15 y fin de mes)', () => {
+  it('ancla una fecha al día de pago igual o posterior', () => {
+    expect(anclaQuincena('2026-11-13')).toBe('2026-11-15');
+    expect(anclaQuincena('2026-11-15')).toBe('2026-11-15');
+    expect(anclaQuincena('2026-11-16')).toBe('2026-11-30');
+    expect(anclaQuincena('2028-02-20')).toBe('2028-02-29');
+  });
+
+  it('avanza al siguiente día de pago respetando meses cortos', () => {
+    expect(siguienteQuincena('2026-11-15')).toBe('2026-11-30');
+    expect(siguienteQuincena('2026-11-30')).toBe('2026-12-15');
+    expect(siguienteQuincena('2026-12-31')).toBe('2027-01-15');
+    expect(siguienteQuincena('2027-02-15')).toBe('2027-02-28');
+    expect(siguienteQuincena('2026-11-13')).toBe('2026-11-15');
+    expect(sumarQuincenas('2026-11-15', 4)).toBe('2027-01-15');
+  });
+
+  it('calcula las cuotas quincenales de una deuda', () => {
+    const deuda = { originalStartDate: '2026-11-20', frequency: 'semimonthly' as const, dueDay: null };
+    expect(fechaDeCuota(deuda, 1)).toBe('2026-11-30');
+    expect(fechaDeCuota(deuda, 2)).toBe('2026-12-15');
+    expect(fechaDeCuota(deuda, 4)).toBe('2027-01-15');
+  });
+});
+
+describe('esquemas parciales (PATCH)', () => {
+  it('no rellena con valores por defecto los campos que no se envían', () => {
+    const esquema = parcial(
+      z.object({ nombre: z.string(), frecuencia: z.enum(['monthly', 'weekly']).default('monthly') }),
+    );
+    expect(esquema.parse({ nombre: 'Salario' })).toEqual({ nombre: 'Salario' });
+    expect(esquema.parse({ frecuencia: 'weekly' })).toEqual({ frecuencia: 'weekly' });
+    expect(() => esquema.parse({ frecuencia: 'diario' })).toThrow();
   });
 });

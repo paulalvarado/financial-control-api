@@ -3,7 +3,7 @@
  */
 import { z } from 'zod';
 import { TIPOS_CUENTA } from '../../db/schema/index.js';
-import { zBooleanoQuery, zCentavos, zCentavosConSigno, zColor, zIcono } from '../../lib/schemas.js';
+import { parcial, zBooleanoQuery, zCentavos, zCentavosConSigno, zColor, zIcono } from '../../lib/schemas.js';
 
 /** Cuerpo de POST /accounts. */
 export const esquemaCrearCuenta = z.object({
@@ -18,7 +18,7 @@ export const esquemaCrearCuenta = z.object({
 });
 
 /** Cuerpo de PATCH /accounts/:id (todo opcional, más `archived`). */
-export const esquemaActualizarCuenta = esquemaCrearCuenta.partial().extend({ archived: z.boolean().optional() });
+export const esquemaActualizarCuenta = parcial(esquemaCrearCuenta).extend({ archived: z.boolean().optional() });
 
 /** Query de GET /accounts. */
 export const esquemaListarCuentas = z.object({ archived: zBooleanoQuery });

@@ -6,7 +6,7 @@ import { and, between, isNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import { transactions } from '../../db/schema/index.js';
 import { diasEntre, hoy, mesAnterior, mesDe, rangoMes, sumarDias } from '../../lib/dates.js';
-import { patrimonioDisponible } from '../accounts/accounts.service.js';
+import { efectivoDisponible, patrimonioDisponible } from '../accounts/accounts.service.js';
 import { totalesDeudas } from '../debts/debts.service.js';
 import { listarMovimientos } from '../transactions/transactions.service.js';
 
@@ -92,6 +92,7 @@ export function obtenerDashboard(
     month: mesActual,
     today: fechaHoy,
     netWorthCents: patrimonioDisponible(db),
+    cashCents: efectivoDisponible(db),
     currentMonth: totalesDelMes(db, mesActual),
     previousMonth: totalesDelMes(db, mesAnterior(mesActual)),
     debts: { iOweCents: deudas.iOweCents, owedToMeCents: deudas.owedToMeCents, activeCount: deudas.activas.length },

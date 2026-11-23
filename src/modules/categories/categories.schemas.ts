@@ -3,7 +3,7 @@
  */
 import { z } from 'zod';
 import { TIPOS_CATEGORIA } from '../../db/schema/index.js';
-import { zBooleanoQuery, zColor, zIcono, zId } from '../../lib/schemas.js';
+import { parcial, zBooleanoQuery, zColor, zIcono, zId } from '../../lib/schemas.js';
 
 /** Cuerpo de POST /categories. */
 export const esquemaCrearCategoria = z.object({
@@ -15,10 +15,9 @@ export const esquemaCrearCategoria = z.object({
 });
 
 /** Cuerpo de PATCH /categories/:id (el tipo no se puede cambiar). */
-export const esquemaActualizarCategoria = esquemaCrearCategoria
-  .omit({ kind: true })
-  .partial()
-  .extend({ archived: z.boolean().optional() });
+export const esquemaActualizarCategoria = parcial(esquemaCrearCategoria.omit({ kind: true })).extend({
+  archived: z.boolean().optional(),
+});
 
 /** Query de GET /categories. */
 export const esquemaListarCategorias = z.object({

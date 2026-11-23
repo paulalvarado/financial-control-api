@@ -19,6 +19,7 @@ const CATEGORIAS: NewCategory[] = [
   { kind: 'expense', name: 'Suscripciones', icon: 'repeat', color: '#C084FC' },
   { kind: 'expense', name: 'Ropa', icon: 'shirt', color: '#2DD4BF' },
   { kind: 'expense', name: 'Regalos', icon: 'gift', color: '#FB7185' },
+  { kind: 'expense', name: 'Comisiones bancarias', icon: 'landmark', color: '#A8A29E' },
   { kind: 'expense', name: 'Pago de deudas', icon: 'credit-card', color: '#94A3B8', isSystem: true },
   { kind: 'expense', name: 'Otros gastos', icon: 'circle-ellipsis', color: '#9AA3B5' },
   // Ingresos

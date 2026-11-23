@@ -107,3 +107,36 @@ export function mesAnterior(mes: string): string {
 export function ultimosMeses(n: number, mesFinal: string): string[] {
   return Array.from({ length: n }, (_, i) => mesDe(sumarMeses(`${mesFinal}-01`, i - (n - 1))));
 }
+
+/** Último día del mes de una fecha (`2026-02-10` → `2026-02-28`). */
+export function finDeMes(fecha: string): string {
+  return rangoMes(mesDe(fecha)).hasta;
+}
+
+/**
+ * Día de pago quincenal (15 o fin de mes) igual o posterior a la fecha:
+ * del 1 al 15 → el 15; del 16 en adelante → el último día del mes.
+ */
+export function anclaQuincena(fecha: string): string {
+  return Number(fecha.slice(8, 10)) <= 15 ? `${mesDe(fecha)}-15` : finDeMes(fecha);
+}
+
+/**
+ * Siguiente día de pago quincenal (15 o fin de mes) estrictamente posterior a la fecha.
+ *
+ * @example siguienteQuincena('2026-11-15') → '2026-11-30'; siguienteQuincena('2026-11-30') → '2026-12-15'
+ */
+export function siguienteQuincena(fecha: string): string {
+  const dia = Number(fecha.slice(8, 10));
+  if (dia < 15) return `${mesDe(fecha)}-15`;
+  const fin = finDeMes(fecha);
+  if (fecha < fin) return fin;
+  return `${mesDe(sumarMeses(`${mesDe(fecha)}-01`, 1))}-15`;
+}
+
+/** Avanza `n` días de pago quincenales (15 y fin de mes) desde la fecha. */
+export function sumarQuincenas(fecha: string, n: number): string {
+  let resultado = fecha;
+  for (let i = 0; i < n; i++) resultado = siguienteQuincena(resultado);
+  return resultado;
+}

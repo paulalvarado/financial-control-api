@@ -27,10 +27,12 @@ import { rutasHealth } from './modules/health/health.routes.js';
 import { rutasNotificaciones, rutasPush } from './modules/notifications/notifications.routes.js';
 import { contarNoLeidas } from './modules/notifications/notifications.service.js';
 import { rutasRecurrentes } from './modules/recurring/recurring.routes.js';
-import { proximosRecurrentes } from './modules/recurring/recurring.service.js';
+import { ingresosPorConfirmarDashboard, proximosRecurrentes } from './modules/recurring/recurring.service.js';
 import { rutasReportes } from './modules/reports/reports.routes.js';
 import { rutasAjustes } from './modules/settings/settings.routes.js';
 import { rutasMovimientos } from './modules/transactions/transactions.routes.js';
+import { rutasDeseos } from './modules/wishes/wishes.routes.js';
+import { deseosDashboard } from './modules/wishes/wishes.service.js';
 
 /** Cualquier sub-aplicación Hono de un módulo (con su propio esquema de rutas). */
 type ModuloRutas = Parameters<Hono['route']>[1];
@@ -75,7 +77,13 @@ export function crearApp({ db, sqlite }: { db: Db; sqlite: BetterSqlite3.Databas
         rutasDashboard(db, {
           // Otros módulos aportan bloques al dashboard sin que este dependa de ellos.
           proximosPagos: [proximosRecurrentes],
-          extras: [presupuestosEnRiesgo, pendientesDashboard, (d) => ({ unreadNotifications: contarNoLeidas(d) })],
+          extras: [
+            presupuestosEnRiesgo,
+            pendientesDashboard,
+            deseosDashboard,
+            ingresosPorConfirmarDashboard,
+            (d) => ({ unreadNotifications: contarNoLeidas(d) }),
+          ],
         }),
       ),
     )
@@ -85,6 +93,7 @@ export function crearApp({ db, sqlite }: { db: Db; sqlite: BetterSqlite3.Databas
     .route('/debts', protegida(rutasDeudas(db)))
     .route('/recurring', protegida(rutasRecurrentes(db)))
     .route('/budgets', protegida(rutasPresupuestos(db)))
+    .route('/wishes', protegida(rutasDeseos(db, revisarPresupuestosEnSegundoPlano(db))))
     .route('/notifications', protegida(rutasNotificaciones(db)))
     .route('/push', protegida(rutasPush(db)))
     .route('/settings', protegida(rutasAjustes(db)))
