@@ -52,6 +52,7 @@ Reglas:
 | `0002_gmail` | gmail_accounts, email_rules, detected_expenses |
 | `0003_deseos` | wishes, wish_contributions |
 | `0004_salario_quincenal` | `recurring_rules.early_days`; recurrentes `biweekly` → `semimonthly` (datos) |
+| `0005_ahorro_deseos` | `wish_contributions.transaction_id` (transferencia a la cuenta de ahorro) |
 
 ## Seeds
 

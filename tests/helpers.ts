@@ -58,7 +58,7 @@ export async function sesionDePrueba() {
   const cookie = cookieDe(login);
 
   /** Llama a /api/v1{ruta} con la sesión y devuelve estado y cuerpo. */
-  async function pedir(metodo: 'GET' | 'POST' | 'PATCH' | 'DELETE', ruta: string, cuerpo?: unknown) {
+  async function pedir(metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', ruta: string, cuerpo?: unknown) {
     const respuesta = await contexto.app.request(`http://localhost/api/v1${ruta}`, {
       method: metodo,
       headers: {

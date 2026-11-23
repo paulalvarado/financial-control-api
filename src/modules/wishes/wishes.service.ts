@@ -4,23 +4,40 @@
  * o mes) y el registro de la compra.
  *
  * Reglas:
- * - Lo ahorrado = Σ aportes del deseo (apartados virtuales: el dinero sigue en sus cuentas).
+ * - Lo ahorrado = Σ aportes del deseo.
+ * - Cuenta de ahorro (ajuste `wish_savings`): un aporte desde otra cuenta crea la transferencia
+ *   hacia ella; quitar el aporte la anula. Sin cuenta de ahorro, los aportes son virtuales.
  * - La capacidad de ahorro sale del historial: promedio de ingresos − gastos de los últimos
  *   3 meses completos con movimientos. Se sugiere destinar la mitad para dejar colchón.
  * - Comprar al contado crea el gasto; comprar a cuotas crea la deuda (y el gasto de la prima).
  */
-import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
-import { categories, recurringRules, type Wish, wishContributions, wishes } from '../../db/schema/index.js';
+import {
+  accounts,
+  categories,
+  recurringRules,
+  transactions,
+  type Wish,
+  wishContributions,
+  wishes,
+} from '../../db/schema/index.js';
 import { hoy, mesDe, ultimosMeses } from '../../lib/dates.js';
 import { conflicto, errorValidacion, noEncontrado } from '../../lib/errors.js';
 import { armarPlanDeseo, type FrecuenciaPlan, type PlanDeseo } from '../../lib/wish-plan.js';
-import { exigirCuentaActiva } from '../accounts/accounts.service.js';
+import { exigirCuentaActiva, obtenerCuenta, sqlSaldoCuenta } from '../accounts/accounts.service.js';
 import { categoriaPorNombre, obtenerCategoria } from '../categories/categories.service.js';
 import { totalesDelMes } from '../dashboard/dashboard.service.js';
 import { crearDeuda } from '../debts/debts.service.js';
+import { guardarAjuste, leerAjuste } from '../settings/settings.service.js';
 import { crearMovimiento } from '../transactions/transactions.service.js';
-import type { DatosActualizarDeseo, DatosAporte, DatosComprar, DatosCrearDeseo } from './wishes.schemas.js';
+import type {
+  DatosActualizarDeseo,
+  DatosAporte,
+  DatosComprar,
+  DatosCrearDeseo,
+  DatosCuentaAhorro,
+} from './wishes.schemas.js';
 
 /** Porción de lo que sobra cada mes que se sugiere destinar a un deseo. */
 export const PORCENTAJE_SUGERIDO = 50;
@@ -100,12 +117,21 @@ export function listarDeseos(db: Db, filtros: { status?: Wish['status'] }) {
     );
 }
 
-/** Detalle de un deseo con sus aportes (del más reciente al más antiguo). */
+/**
+ * Detalle de un deseo con sus aportes (del más reciente al más antiguo). Cada aporte trae la
+ * cuenta de donde salió el dinero si creó una transferencia que sigue vigente.
+ */
 export function obtenerDeseo(db: Db, id: number) {
   const deseo = buscarDeseo(db, id);
   const aportes = db
-    .select()
+    .select({
+      ...getTableColumns(wishContributions),
+      fromAccountId: transactions.accountId,
+      fromAccountName: accounts.name,
+    })
     .from(wishContributions)
+    .leftJoin(transactions, and(eq(wishContributions.transactionId, transactions.id), isNull(transactions.deletedAt)))
+    .leftJoin(accounts, eq(transactions.accountId, accounts.id))
     .where(eq(wishContributions.wishId, id))
     .orderBy(desc(wishContributions.date), desc(wishContributions.id))
     .all();
@@ -141,7 +167,8 @@ export function actualizarDeseo(db: Db, id: number, datos: DatosActualizarDeseo)
 }
 
 /**
- * Elimina un deseo y sus aportes. El gasto o la deuda de la compra, si los hubo, se conservan.
+ * Elimina un deseo y sus aportes. El gasto o la deuda de la compra y las transferencias a la
+ * cuenta de ahorro, si las hubo, se conservan (el dinero sigue ahorrado).
  */
 export function eliminarDeseo(db: Db, id: number) {
   buscarDeseo(db, id);
@@ -149,26 +176,115 @@ export function eliminarDeseo(db: Db, id: number) {
 }
 
 /**
- * Registra dinero apartado para un deseo activo.
+ * Cuenta de ahorro de los deseos con su saldo, o null si no se eligió o está archivada.
+ */
+export function cuentaDeAhorro(db: Db) {
+  const { accountId } = leerAjuste<{ accountId: number | null }>(db, 'wish_savings');
+  if (!accountId) return null;
+  return (
+    db
+      .select({ id: accounts.id, name: accounts.name, type: accounts.type, balanceCents: sqlSaldoCuenta })
+      .from(accounts)
+      .where(and(eq(accounts.id, accountId), eq(accounts.archived, false)))
+      .get() ?? null
+  );
+}
+
+/**
+ * Resumen de la cuenta de ahorro: su saldo, lo apartado para deseos activos y lo libre
+ * (saldo − apartado; negativo si se usó parte de lo ahorrado en otra cosa).
+ */
+export function resumenAhorro(db: Db) {
+  const cuenta = cuentaDeAhorro(db);
+  const fila = db
+    .select({ total: sql<number>`COALESCE(SUM(${wishContributions.amountCents}), 0)`.mapWith(Number) })
+    .from(wishContributions)
+    .innerJoin(wishes, eq(wishContributions.wishId, wishes.id))
+    .where(eq(wishes.status, 'active'))
+    .get();
+  const apartado = fila?.total ?? 0;
+  return { account: cuenta, reservedCents: apartado, freeCents: cuenta ? cuenta.balanceCents - apartado : null };
+}
+
+/**
+ * Elige (o quita, con null) la cuenta de ahorro de los deseos. No mueve aportes anteriores.
+ *
+ * @throws 400 si es una tarjeta de crédito · 409 si está archivada.
+ */
+export function elegirCuentaDeAhorro(db: Db, { accountId }: DatosCuentaAhorro) {
+  if (accountId !== null) {
+    exigirCuentaActiva(db, accountId);
+    if (obtenerCuenta(db, accountId).type === 'credit_card') {
+      throw errorValidacion('Una tarjeta de crédito no sirve para ahorrar', { accountId: 'Elige otra cuenta' });
+    }
+  }
+  guardarAjuste(db, 'wish_savings', { accountId });
+  return resumenAhorro(db);
+}
+
+/**
+ * Registra dinero apartado para un deseo activo. Si viene de una cuenta distinta de la de
+ * ahorro, crea la transferencia hacia la cuenta de ahorro en la misma transacción.
+ *
+ * @throws 409 si el deseo no está activo · 400 si se indica la cuenta de origen sin haber
+ *   elegido cuenta de ahorro.
  */
 export function agregarAporte(db: Db, id: number, aporte: DatosAporte) {
   const deseo = buscarDeseo(db, id);
   if (deseo.status !== 'active') throw conflicto('Solo se puede apartar dinero para deseos activos');
-  db.insert(wishContributions)
-    .values({ wishId: id, date: aporte.date ?? hoy(), amountCents: aporte.amountCents, notes: aporte.notes ?? null })
-    .run();
+  const fecha = aporte.date ?? hoy();
+  const ahorro = cuentaDeAhorro(db);
+  if (aporte.fromAccountId && !ahorro) {
+    throw errorValidacion('Primero elige la cuenta de ahorro de los deseos', { fromAccountId: 'Sin cuenta de ahorro' });
+  }
+
+  db.transaction(() => {
+    let transferenciaId: number | null = null;
+    if (ahorro && aporte.fromAccountId && aporte.fromAccountId !== ahorro.id) {
+      transferenciaId = crearMovimiento(db, {
+        type: 'transfer',
+        amountCents: aporte.amountCents,
+        accountId: aporte.fromAccountId,
+        toAccountId: ahorro.id,
+        categoryId: null,
+        date: fecha,
+        description: `Ahorro: ${deseo.name}`,
+        notes: aporte.notes ?? null,
+      }).id;
+    }
+    db.insert(wishContributions)
+      .values({
+        wishId: id,
+        date: fecha,
+        amountCents: aporte.amountCents,
+        notes: aporte.notes ?? null,
+        transactionId: transferenciaId,
+      })
+      .run();
+  });
   return obtenerDeseo(db, id);
 }
 
-/** Elimina un aporte (por error o porque se usó ese dinero en otra cosa). */
+/**
+ * Elimina un aporte (por error). Si creó una transferencia a la cuenta de ahorro, la anula
+ * (eliminación lógica: el dinero vuelve a la cuenta de origen y se puede restaurar).
+ */
 export function eliminarAporte(db: Db, id: number, aporteId: number) {
   buscarDeseo(db, id);
-  const borrado = db
-    .delete(wishContributions)
-    .where(and(eq(wishContributions.id, aporteId), eq(wishContributions.wishId, id)))
-    .returning({ id: wishContributions.id })
-    .get();
-  if (!borrado) throw noEncontrado('El aporte no existe');
+  db.transaction(() => {
+    const borrado = db
+      .delete(wishContributions)
+      .where(and(eq(wishContributions.id, aporteId), eq(wishContributions.wishId, id)))
+      .returning({ transactionId: wishContributions.transactionId })
+      .get();
+    if (!borrado) throw noEncontrado('El aporte no existe');
+    if (borrado.transactionId) {
+      db.update(transactions)
+        .set({ deletedAt: new Date().toISOString() })
+        .where(and(eq(transactions.id, borrado.transactionId), isNull(transactions.deletedAt)))
+        .run();
+    }
+  });
   return obtenerDeseo(db, id);
 }
 

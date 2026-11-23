@@ -83,13 +83,15 @@ Base: `/api/v1`. Todas las rutas requieren sesión salvo las marcadas con 🔓.
 |--------|------|-------------|
 | GET | `/wishes?status=active` | Lista con `savedCents`, `remainingCents`, `percentSaved` |
 | GET | `/wishes/capacity` | `{ basis, months[], averageIncomeCents, averageExpenseCents, freeCents, suggestedPercent, suggestedMonthlyCents }` |
+| GET | `/wishes/savings` | Cuenta de ahorro `{ account: { id, name, type, balanceCents } \| null, reservedCents, freeCents }` (apartado = aportes de deseos activos) |
+| PUT | `/wishes/savings` | Elegir o quitar la cuenta de ahorro `{ accountId \| null }` (400 si es tarjeta de crédito, 409 si está archivada) |
 | POST | `/wishes` | Crear `{ name, priceCents, categoryId?, priority?, annualInterestRateBp?, targetDate?, url?, notes? }` |
-| GET | `/wishes/:id` | Detalle con `contributions[]` |
+| GET | `/wishes/:id` | Detalle con `contributions[]` (cada uno con `transactionId`, `fromAccountId`, `fromAccountName`) |
 | PATCH | `/wishes/:id` | Editar; `status` solo `active`/`cancelled` (409 si ya fue comprado) |
-| DELETE | `/wishes/:id` | Elimina con sus aportes |
+| DELETE | `/wishes/:id` | Elimina con sus aportes (las transferencias a la cuenta de ahorro se conservan) |
 | GET | `/wishes/:id/plan?monthlyCents=` | Plan por frecuencia: `options[] { frequency, perPeriodCents, cash, installments, target }` y `recommendation { kind, frequency, interestAvoidedCents }`. Sin `monthlyCents` usa el sugerido |
-| POST | `/wishes/:id/contributions` | Apartar `{ amountCents, date?, notes? }` (solo deseos activos) |
-| DELETE | `/wishes/:id/contributions/:contributionId` | Quitar un aporte |
+| POST | `/wishes/:id/contributions` | Apartar `{ amountCents, date?, notes?, fromAccountId? }` (solo deseos activos). Con `fromAccountId` distinta de la cuenta de ahorro crea la transferencia hacia ella; 400 si no hay cuenta de ahorro |
+| DELETE | `/wishes/:id/contributions/:contributionId` | Quitar un aporte y anular su transferencia |
 | POST | `/wishes/:id/purchase` | `{ mode: 'none' }` · `{ mode: 'cash', accountId, categoryId?, amountCents? }` · `{ mode: 'installments', frequency, installments, installmentCents, annualInterestRateBp?, downPaymentCents?, accountId?, categoryId?, counterparty? }` |
 
 ## Recurrentes (fase 3)

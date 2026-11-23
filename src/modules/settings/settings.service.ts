@@ -23,6 +23,8 @@ export const AJUSTES_POR_DEFECTO = {
     monthly_summary: true,
     detected_expense: true,
   } as Record<string, boolean>,
+  /** Cuenta donde se junta el dinero de los deseos (null = aportes virtuales). */
+  wish_savings: { accountId: null as number | null },
 };
 
 /** Claves de ajustes válidas. */

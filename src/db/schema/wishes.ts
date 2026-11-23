@@ -2,8 +2,9 @@
  * Modelos `wishes` (cosas que el usuario quiere comprar, p. ej. una consola) y
  * `wish_contributions` (aportes: dinero que el usuario aparta para un deseo).
  *
- * Los aportes son apartados virtuales: el dinero sigue en sus cuentas y no se crea ningún
- * movimiento. Lo ahorrado para un deseo se calcula sumando sus aportes (no se almacena).
+ * Si el usuario eligió una cuenta de ahorro para los deseos, cada aporte desde otra cuenta crea
+ * una transferencia hacia ella (`transaction_id`); si no, el aporte es un apartado virtual.
+ * Lo ahorrado para un deseo se calcula sumando sus aportes (no se almacena).
  */
 import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
@@ -59,6 +60,8 @@ export const wishContributions = sqliteTable(
     date: text('date').notNull(),
     amountCents: integer('amount_cents').notNull(),
     notes: text('notes'),
+    /** Transferencia hacia la cuenta de ahorro creada por el aporte (null = apartado virtual). */
+    transactionId: integer('transaction_id').references(() => transactions.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('wish_contributions_wish_date_idx').on(t.wishId, t.date),

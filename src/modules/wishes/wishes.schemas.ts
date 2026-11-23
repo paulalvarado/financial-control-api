@@ -40,12 +40,20 @@ export const esquemaActualizarDeseo = parcial(z.object(camposDeseo)).extend({
 /** Query de GET /wishes. */
 export const esquemaListarDeseos = z.object({ status: z.enum(ESTADOS_DESEO).optional() });
 
-/** Cuerpo de POST /wishes/:id/contributions: dinero apartado para el deseo. */
+/**
+ * Cuerpo de POST /wishes/:id/contributions: dinero apartado para el deseo.
+ * `fromAccountId`: cuenta de donde sale el dinero; si es distinta de la cuenta de ahorro se crea
+ * la transferencia hacia ella. Sin cuenta (o la misma de ahorro) no se mueve dinero.
+ */
 export const esquemaAporte = z.object({
   amountCents: zCentavos,
   date: zFecha.optional(),
   notes: zTextoOpcional(200),
+  fromAccountId: zId.optional(),
 });
+
+/** Cuerpo de PUT /wishes/savings: cuenta de ahorro de los deseos (null = ninguna). */
+export const esquemaCuentaAhorro = z.object({ accountId: zId.nullable() });
 
 /** Parámetros de DELETE /wishes/:id/contributions/:contributionId. */
 export const esquemaParamAporte = z.object({ id: zId, contributionId: zId });
@@ -91,4 +99,5 @@ export const esquemaComprar = z.discriminatedUnion('mode', [
 export type DatosCrearDeseo = z.infer<typeof esquemaCrearDeseo>;
 export type DatosActualizarDeseo = z.infer<typeof esquemaActualizarDeseo>;
 export type DatosAporte = z.infer<typeof esquemaAporte>;
+export type DatosCuentaAhorro = z.infer<typeof esquemaCuentaAhorro>;
 export type DatosComprar = z.infer<typeof esquemaComprar>;

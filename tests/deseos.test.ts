@@ -116,6 +116,64 @@ describe('deseos (API)', () => {
     expect((await pedir('PATCH', `/wishes/${id}`, { status: 'purchased' })).status).toBe(400);
   });
 
+  it('cada aporte transfiere a la cuenta de ahorro y quitarlo lo devuelve', async () => {
+    const { pedir } = await sesionDePrueba();
+    const banco = (await pedir('POST', '/accounts', { name: 'Banco', type: 'bank', initialBalanceCents: 100_000 })).body
+      .data;
+    const ahorro = (await pedir('POST', '/accounts', { name: 'Ahorro', type: 'savings' })).body.data;
+    const tarjeta = (await pedir('POST', '/accounts', { name: 'Tarjeta', type: 'credit_card' })).body.data;
+    const deseo = (await pedir('POST', '/wishes', { name: 'Consola', priceCents: 50_000 })).body.data;
+    const saldo = async (id: number) => (await pedir('GET', `/accounts/${id}`)).body.data.balanceCents;
+
+    // Sin cuenta de ahorro no se puede indicar el origen; sin origen el aporte es virtual.
+    expect((await pedir('GET', '/wishes/savings')).body.data).toMatchObject({ account: null, reservedCents: 0 });
+    const sinCuenta = await pedir('POST', `/wishes/${deseo.id}/contributions`, {
+      amountCents: 1_000,
+      fromAccountId: banco.id,
+    });
+    expect(sinCuenta.status).toBe(400);
+
+    expect((await pedir('PUT', '/wishes/savings', { accountId: tarjeta.id })).status).toBe(400);
+    const elegida = await pedir('PUT', '/wishes/savings', { accountId: ahorro.id });
+    expect(elegida.body.data).toMatchObject({ account: { id: ahorro.id, balanceCents: 0 }, reservedCents: 0 });
+
+    // Desde el banco: crea la transferencia Banco → Ahorro.
+    const aporte = await pedir('POST', `/wishes/${deseo.id}/contributions`, {
+      amountCents: 15_000,
+      fromAccountId: banco.id,
+    });
+    expect(aporte.status).toBe(201);
+    expect(aporte.body.data.savedCents).toBe(15_000);
+    expect(aporte.body.data.contributions[0]).toMatchObject({ fromAccountId: banco.id, fromAccountName: 'Banco' });
+    expect(await saldo(banco.id)).toBe(85_000);
+    expect(await saldo(ahorro.id)).toBe(15_000);
+    const transferencia = (await pedir('GET', `/transactions/${aporte.body.data.contributions[0].transactionId}`)).body
+      .data;
+    expect(transferencia).toMatchObject({ type: 'transfer', toAccountId: ahorro.id, description: 'Ahorro: Consola' });
+
+    // Dinero que ya estaba en la cuenta de ahorro: no se mueve nada.
+    const yaEstaba = await pedir('POST', `/wishes/${deseo.id}/contributions`, {
+      amountCents: 5_000,
+      fromAccountId: ahorro.id,
+    });
+    expect(yaEstaba.body.data.contributions[0].transactionId).toBeNull();
+    expect(await saldo(ahorro.id)).toBe(15_000);
+    expect((await pedir('GET', '/wishes/savings')).body.data).toMatchObject({
+      reservedCents: 20_000,
+      freeCents: -5_000,
+    });
+
+    // Quitar el aporte anula su transferencia: el dinero vuelve al banco.
+    const conTransferencia = aporte.body.data.contributions[0].id;
+    await pedir('DELETE', `/wishes/${deseo.id}/contributions/${conTransferencia}`);
+    expect(await saldo(banco.id)).toBe(100_000);
+    expect(await saldo(ahorro.id)).toBe(0);
+
+    // Si la cuenta se archiva deja de usarse.
+    await pedir('PATCH', `/accounts/${ahorro.id}`, { archived: true });
+    expect((await pedir('GET', '/wishes/savings')).body.data.account).toBeNull();
+  });
+
   it('estima la capacidad de ahorro y arma el plan por frecuencia', async () => {
     const { pedir, categoria } = await sesionDePrueba();
     const banco = (await pedir('POST', '/accounts', { name: 'Banco', type: 'bank' })).body.data;
