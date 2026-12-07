@@ -25,13 +25,18 @@ export const AJUSTES_POR_DEFECTO = {
   } as Record<string, boolean>,
   /** Cuenta donde se junta el dinero de los deseos (null = aportes virtuales). */
   wish_savings: { accountId: null as number | null },
+  /**
+   * Fondos iniciales: los ingresos de los últimos `lastDays` días del mes cuentan para el mes
+   * siguiente (null = desactivado; cada ingreso se puede pasar a mano). Ver `lib/budget-month.ts`.
+   */
+  opening_funds: { lastDays: null as number | null },
 };
 
 /** Claves de ajustes válidas. */
 export type ClaveAjuste = keyof typeof AJUSTES_POR_DEFECTO;
 
 /** Ajustes que el usuario puede ver y modificar desde la app. */
-export const AJUSTES_EDITABLES = ['debt_reminder_days', 'quiet_hours', 'notification_types'] as const;
+export const AJUSTES_EDITABLES = ['debt_reminder_days', 'quiet_hours', 'notification_types', 'opening_funds'] as const;
 
 /**
  * Lee un ajuste; si no existe en la base, devuelve su valor por defecto.
@@ -77,5 +82,15 @@ export function ajustesPublicos(db: Db) {
       ...AJUSTES_POR_DEFECTO.notification_types,
       ...leerAjuste<Record<string, boolean>>(db, 'notification_types'),
     },
+    openingFunds: { lastDays: diasFondosIniciales(db) },
   };
+}
+
+/**
+ * Días al final del mes cuyos ingresos pasan automáticamente al mes siguiente.
+ *
+ * @returns Un número de 1 a 15, o null si la asignación automática está desactivada.
+ */
+export function diasFondosIniciales(db: Db): number | null {
+  return leerAjuste<{ lastDays?: number | null }>(db, 'opening_funds').lastDays ?? null;
 }

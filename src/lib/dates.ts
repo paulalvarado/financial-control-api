@@ -103,6 +103,11 @@ export function mesAnterior(mes: string): string {
   return mesDe(sumarMeses(`${mes}-01`, -1));
 }
 
+/** Mes siguiente a `YYYY-MM`. */
+export function mesSiguiente(mes: string): string {
+  return mesDe(sumarMeses(`${mes}-01`, 1));
+}
+
 /** Lista de los últimos `n` meses terminando en `mesFinal` (incluido), del más antiguo al más reciente. */
 export function ultimosMeses(n: number, mesFinal: string): string[] {
   return Array.from({ length: n }, (_, i) => mesDe(sumarMeses(`${mesFinal}-01`, i - (n - 1))));

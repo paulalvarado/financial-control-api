@@ -3,7 +3,7 @@
  */
 import { z } from 'zod';
 import { ORIGENES_MOVIMIENTO, TIPOS_MOVIMIENTO } from '../../db/schema/index.js';
-import { parcial, zCentavos, zCentavosNoNegativo, zFecha, zId, zTextoOpcional } from '../../lib/schemas.js';
+import { parcial, zCentavos, zCentavosNoNegativo, zFecha, zId, zMes, zTextoOpcional } from '../../lib/schemas.js';
 
 /** Campos editables de un movimiento. */
 const camposMovimiento = {
@@ -13,6 +13,8 @@ const camposMovimiento = {
   toAccountId: zId.nullish(),
   categoryId: zId.nullish(),
   date: zFecha,
+  /** Mes contable de un ingreso (el de la fecha o el siguiente); omitido = automático al crear. */
+  budgetMonth: zMes.nullish(),
   description: zTextoOpcional(120),
   notes: zTextoOpcional(500),
 };
@@ -56,6 +58,12 @@ export const esquemaMovimientoEfectivo = z
     message: 'La cuenta destino debe ser distinta',
     path: ['toAccountId'],
   });
+
+/** Cuerpo de PATCH /transactions/:id/budget-month. */
+export const esquemaMesContable = z.object({ budgetMonth: zMes.nullable() });
+
+/** Query de GET /transactions/opening-funds. */
+export const esquemaFondosIniciales = z.object({ month: zMes.optional() });
 
 /** Query de GET /transactions/suggest-category. */
 export const esquemaSugerirCategoria = z.object({

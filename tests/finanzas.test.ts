@@ -258,7 +258,12 @@ describe('dashboard', () => {
     const resumen = (await pedir('GET', '/dashboard')).body.data;
     expect(resumen.netWorthCents).toBe(60_000);
     // El ajuste de saldo no cuenta como ingreso del mes.
-    expect(resumen.currentMonth).toEqual({ incomeCents: 0, expenseCents: 5_000 });
+    expect(resumen.currentMonth).toEqual({
+      incomeCents: 0,
+      expenseCents: 5_000,
+      openingFundsCents: 0,
+      carriedOverCents: 0,
+    });
     expect(resumen.recentTransactions.length).toBeGreaterThan(0);
   });
 });

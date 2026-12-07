@@ -34,7 +34,7 @@ Base: `/api/v1`. Todas las rutas requieren sesión salvo las marcadas con 🔓.
 ## Dashboard
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| GET | `/dashboard?month=2026-11` | Patrimonio, efectivo (`cashCents`), ingresos por confirmar (`incomeToConfirm`: ingresos en su ventana `nextDate − earlyDays ≤ hoy`), totales del mes, próximos pagos, deuda total, presupuestos en riesgo, pendientes de aprobar, deseo principal (`wishes`), últimos movimientos |
+| GET | `/dashboard?month=2026-11` | Patrimonio, efectivo (`cashCents`), ingresos por confirmar (`incomeToConfirm`: ingresos en su ventana `nextDate − earlyDays ≤ hoy`), totales del mes (`incomeCents` por mes contable, `expenseCents`, `openingFundsCents` incluidos en los ingresos, `carriedOverCents` que pasan al mes siguiente), próximos pagos, deuda total, presupuestos en riesgo, pendientes de aprobar, deseo principal (`wishes`), últimos movimientos |
 
 ## Cuentas
 | Método | Ruta | Descripción |
@@ -58,12 +58,14 @@ Base: `/api/v1`. Todas las rutas requieren sesión salvo las marcadas con 🔓.
 | Método | Ruta | Descripción |
 |--------|------|-------------|
 | GET | `/transactions` | Filtros: `type`, `accountId`, `categoryId`, `from`, `to`, `q`, `source`; paginado |
-| POST | `/transactions` | Crear ingreso, gasto o transferencia |
+| POST | `/transactions` | Crear ingreso, gasto o transferencia. `budgetMonth` opcional en ingresos (mes siguiente o null); si se omite, se asigna según `opening_funds` |
 | GET | `/transactions/:id` | Detalle |
 | PATCH | `/transactions/:id` | Editar |
 | DELETE | `/transactions/:id` | Borrado lógico |
 | POST | `/transactions/:id/restore` | Deshacer borrado |
 | GET | `/transactions/suggest-category?q=uber` | Categoría sugerida por historial |
+| GET | `/transactions/opening-funds?month=2026-12` | Fondos iniciales: ingresos del mes anterior (sin ajustes) con `counts`, `totalCents` de los que cuentan para `month` y `lastDays` del ajuste |
+| PATCH | `/transactions/:id/budget-month` | `{ budgetMonth: 'YYYY-MM' \| null }` cambia solo el mes contable de un ingreso (también cobros de deudas). Solo el mes siguiente al de la fecha |
 | POST | `/transactions/cash` | Retiro o depósito de efectivo `{ fromAccountId, toAccountId, amountCents, feeCents?, date, notes? }` → `{ transfer, fee }`. Una de las cuentas debe ser `cash`; la comisión va a "Comisiones bancarias" en la cuenta que no es de efectivo |
 
 ## Deudas
@@ -132,7 +134,7 @@ Base: `/api/v1`. Todas las rutas requieren sesión salvo las marcadas con 🔓.
 | Método | Ruta | Descripción |
 |--------|------|-------------|
 | GET | `/settings` | Todas las preferencias |
-| PATCH | `/settings` | `{ debtReminderDays?, quietHours?, notificationTypes? }` |
+| PATCH | `/settings` | `{ debtReminderDays?, quietHours?, notificationTypes?, openingFunds?: { lastDays: 1–15 \| null } }` |
 
 ## Respaldos (fase 4)
 | Método | Ruta | Descripción |

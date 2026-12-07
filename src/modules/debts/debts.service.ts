@@ -12,6 +12,7 @@ import { fechaDeCuota, type Proyeccion, proyectarPago } from '../../lib/debt-mat
 import { errorValidacion, noEncontrado } from '../../lib/errors.js';
 import { exigirCuentaActiva } from '../accounts/accounts.service.js';
 import { categoriaDeSistema } from '../categories/categories.service.js';
+import { mesContableDeIngreso } from '../transactions/transactions.service.js';
 import type { DatosActualizarDeuda, DatosCrearDeuda, DatosRegistrarPago } from './debts.schemas.js';
 
 /** Convierte una proyección interna al formato de la API (campos en inglés). */
@@ -179,6 +180,8 @@ export function registrarPago(db: Db, id: number, pago: DatosRegistrarPago) {
         accountId: pago.accountId,
         categoryId: categoriaId ?? null,
         date: pago.date,
+        // Un cobro de fin de mes también puede contar como fondo inicial del mes siguiente.
+        budgetMonth: mesContableDeIngreso(db, { type: debo ? 'expense' : 'income', date: pago.date }),
         description: `${debo ? 'Pago' : 'Cobro'}: ${deuda.name}`,
         source: 'debt_payment',
       })

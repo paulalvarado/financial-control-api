@@ -1,19 +1,24 @@
 /**
- * Rutas /api/v1/transactions: movimientos con filtros, edición, borrado lógico y sugerencias.
+ * Rutas /api/v1/transactions: movimientos con filtros, edición, borrado lógico, sugerencias y
+ * fondos iniciales (ingresos de fin de mes que cuentan para el mes siguiente).
  */
 import { Hono } from 'hono';
 import type { Db } from '../../db/client.js';
 import { zParamId } from '../../lib/schemas.js';
 import { validar } from '../../lib/validation.js';
+import { fondosIniciales } from './opening-funds.service.js';
 import {
   esquemaActualizarMovimiento,
   esquemaCrearMovimiento,
+  esquemaFondosIniciales,
   esquemaListarMovimientos,
+  esquemaMesContable,
   esquemaMovimientoEfectivo,
   esquemaSugerirCategoria,
 } from './transactions.schemas.js';
 import {
   actualizarMovimiento,
+  asignarMesContable,
   crearMovimiento,
   eliminarMovimiento,
   listarMovimientos,
@@ -34,6 +39,8 @@ export type AlGuardarMovimiento = (movimiento: {
 /**
  * - GET    /                   → lista con filtros; `{ items, nextCursor }`
  * - GET    /suggest-category   → `?q=uber&type=expense` → `{ categoryId }`
+ * - GET    /opening-funds      → `?month=YYYY-MM` → ingresos del mes anterior y cuáles cuentan para ese mes
+ * - PATCH  /:id/budget-month   → `{ budgetMonth }` cambia solo el mes contable de un ingreso
  * - POST   /                   → crear
  * - POST   /cash               → retiro o depósito de efectivo (transferencia + comisión opcional)
  * - GET    /:id                → detalle
@@ -52,6 +59,9 @@ export function rutasMovimientos(db: Db, alGuardar?: AlGuardarMovimiento) {
       const { q, type } = c.req.valid('query');
       return c.json({ data: { categoryId: sugerirCategoria(db, q, type) } });
     })
+    .get('/opening-funds', validar('query', esquemaFondosIniciales), (c) =>
+      c.json({ data: fondosIniciales(db, c.req.valid('query').month) }),
+    )
     .post('/', validar('json', esquemaCrearMovimiento), (c) => {
       const movimiento = crearMovimiento(db, c.req.valid('json'));
       alGuardar?.(movimiento);
@@ -68,6 +78,9 @@ export function rutasMovimientos(db: Db, alGuardar?: AlGuardarMovimiento) {
       alGuardar?.(movimiento);
       return c.json({ data: movimiento });
     })
+    .patch('/:id/budget-month', validar('param', zParamId), validar('json', esquemaMesContable), (c) =>
+      c.json({ data: asignarMesContable(db, c.req.valid('param').id, c.req.valid('json').budgetMonth) }),
+    )
     .delete('/:id', validar('param', zParamId), (c) => {
       eliminarMovimiento(db, c.req.valid('param').id);
       return c.json({ data: { ok: true } });

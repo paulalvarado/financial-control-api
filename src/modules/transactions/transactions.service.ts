@@ -6,14 +6,18 @@
  * - Una transferencia necesita cuenta destino distinta de la de origen.
  * - Los movimientos generados por pagos de deudas solo se editan desde la deuda.
  * - Eliminar es lógico (`deleted_at`) para poder deshacer.
+ * - Un ingreso puede contar para el mes siguiente (`budgetMonth`, "fondos iniciales"); al crearlo
+ *   sin indicarlo se asigna según el ajuste de los últimos días del mes (ver `lib/budget-month.ts`).
  */
 import { and, desc, eq, gte, isNotNull, isNull, like, lt, lte, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { Db } from '../../db/client.js';
 import { accounts, categories, type Transaction, transactions } from '../../db/schema/index.js';
+import { mesAutomatico, normalizarMesContable } from '../../lib/budget-month.js';
 import { conflicto, errorValidacion, noEncontrado } from '../../lib/errors.js';
 import { exigirCuentaActiva } from '../accounts/accounts.service.js';
 import { categoriaPorNombre, obtenerCategoria } from '../categories/categories.service.js';
+import { diasFondosIniciales } from '../settings/settings.service.js';
 import type {
   DatosActualizarMovimiento,
   DatosCrearMovimiento,
@@ -30,6 +34,7 @@ const columnasDetalle = {
   type: transactions.type,
   amountCents: transactions.amountCents,
   date: transactions.date,
+  budgetMonth: transactions.budgetMonth,
   description: transactions.description,
   notes: transactions.notes,
   source: transactions.source,
@@ -46,7 +51,7 @@ const columnasDetalle = {
 };
 
 /** Consulta base con las uniones de cuenta, cuenta destino y categoría. */
-function consultaDetalle(db: Db) {
+export function consultaDetalle(db: Db) {
   return db
     .select(columnasDetalle)
     .from(transactions)
@@ -138,6 +143,29 @@ export function listarMovimientos(db: Db, filtros: FiltrosMovimientos) {
 }
 
 /**
+ * Mes contable de un ingreso nuevo: el indicado (validado) o, si no se indica, el automático
+ * según los últimos días del mes configurados.
+ *
+ * @param fechaReferencia Fecha con la que se decide el mes automático (por defecto la del
+ *   movimiento; en un recurrente, su fecha programada).
+ */
+export function mesContableDeIngreso(
+  db: Db,
+  datos: { type: string; date: string; budgetMonth?: string | null },
+  fechaReferencia = datos.date,
+): string | null {
+  if (datos.budgetMonth !== undefined) return normalizarMesContable(datos.type, datos.date, datos.budgetMonth);
+  if (datos.type !== 'income') return null;
+  const automatico = mesAutomatico(fechaReferencia, diasFondosIniciales(db));
+  // El mes automático de la fecha programada puede no servir para la fecha real (llegó otro mes).
+  try {
+    return normalizarMesContable(datos.type, datos.date, automatico);
+  } catch {
+    return mesAutomatico(datos.date, diasFondosIniciales(db));
+  }
+}
+
+/**
  * Crea un movimiento manual.
  *
  * @returns El movimiento creado con sus nombres de cuenta y categoría.
@@ -146,7 +174,7 @@ export function crearMovimiento(db: Db, datos: DatosCrearMovimiento, origen: Tra
   const validos = validarMovimiento(db, datos);
   const creado = db
     .insert(transactions)
-    .values({ ...validos, source: origen })
+    .values({ ...validos, budgetMonth: mesContableDeIngreso(db, validos), source: origen })
     .returning({ id: transactions.id })
     .get();
   return obtenerMovimiento(db, creado.id);
@@ -154,6 +182,7 @@ export function crearMovimiento(db: Db, datos: DatosCrearMovimiento, origen: Tra
 
 /**
  * Edita un movimiento. Se valida el resultado completo (lo existente + los cambios).
+ * Si no se envía `budgetMonth`, se conserva el actual mientras siga siendo válido para la fecha.
  *
  * @throws 409 si el movimiento pertenece a un pago de deuda.
  */
@@ -177,7 +206,43 @@ export function actualizarMovimiento(db: Db, id: number, cambios: DatosActualiza
     notes: cambios.notes !== undefined ? cambios.notes : actual.notes,
   });
 
-  db.update(transactions).set(combinado).where(eq(transactions.id, id)).run();
+  let budgetMonth: string | null;
+  if (cambios.budgetMonth !== undefined) {
+    budgetMonth = normalizarMesContable(combinado.type, combinado.date, cambios.budgetMonth);
+  } else {
+    try {
+      budgetMonth = normalizarMesContable(combinado.type, combinado.date, actual.budgetMonth);
+    } catch {
+      budgetMonth = null;
+    }
+  }
+
+  db.update(transactions)
+    .set({ ...combinado, budgetMonth })
+    .where(eq(transactions.id, id))
+    .run();
+  return obtenerMovimiento(db, id);
+}
+
+/**
+ * Cambia solo el mes contable de un ingreso (pantalla de fondos iniciales). A diferencia de la
+ * edición completa, también aplica a los cobros de deudas: no altera monto, fecha ni saldo.
+ *
+ * @param budgetMonth Mes siguiente al de la fecha, o null para que cuente en su propio mes.
+ * @throws 400 si no es un ingreso o el mes no es válido.
+ */
+export function asignarMesContable(db: Db, id: number, budgetMonth: string | null) {
+  const actual = obtenerMovimiento(db, id);
+  if (actual.type !== 'income') {
+    throw errorValidacion('Solo los ingresos pueden contar para otro mes', { budgetMonth: 'No es un ingreso' });
+  }
+  if (actual.source === 'adjustment') {
+    throw errorValidacion('Los ajustes de saldo no cuentan como ingreso del mes', { budgetMonth: 'Es un ajuste' });
+  }
+  db.update(transactions)
+    .set({ budgetMonth: normalizarMesContable(actual.type, actual.date, budgetMonth) })
+    .where(eq(transactions.id, id))
+    .run();
   return obtenerMovimiento(db, id);
 }
 

@@ -25,6 +25,12 @@ export const transactions = sqliteTable(
     toAccountId: integer('to_account_id').references(() => accounts.id, { onDelete: 'restrict' }),
     categoryId: integer('category_id').references(() => categories.id, { onDelete: 'restrict' }),
     date: text('date').notNull(),
+    /**
+     * Mes (`YYYY-MM`) al que corresponde un ingreso cuando no es el de su fecha: el salario del 30
+     * de noviembre que financia diciembre ("fondos iniciales"). null = el mes de `date`.
+     * Solo afecta los totales mensuales, no los saldos. Ver `lib/budget-month.ts`.
+     */
+    budgetMonth: text('budget_month'),
     description: text('description'),
     notes: text('notes'),
     source: text('source', { enum: ORIGENES_MOVIMIENTO }).notNull().default('manual'),

@@ -5,6 +5,9 @@
  * Una ocurrencia puede llegar antes de su fecha (`earlyDays`): el salario del 15 que cae el 13.
  * Desde ese día se pide confirmarla; al confirmarla antes se registra con la fecha real en que
  * llegó y la regla avanza a su siguiente fecha programada (no a partir del día en que llegó).
+ *
+ * Fondos iniciales: un ingreso programado en los últimos días del mes (el salario del 30) cuenta
+ * para el mes siguiente según el ajuste `opening_funds`, aunque llegue antes de su fecha.
  */
 import { and, asc, desc, eq, getTableColumns, lte } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
@@ -16,6 +19,7 @@ import { exigirCuentaActiva } from '../accounts/accounts.service.js';
 import { obtenerCategoria } from '../categories/categories.service.js';
 import type { ProximoPago } from '../dashboard/dashboard.service.js';
 import { notificar } from '../notifications/notifications.service.js';
+import { mesContableDeIngreso } from '../transactions/transactions.service.js';
 import type { DatosActualizarRecurrente, DatosCrearRecurrente } from './recurring.schemas.js';
 
 /** Máximo de ocurrencias atrasadas que se registran de una vez (evita bucles si la app estuvo apagada). */
@@ -147,6 +151,11 @@ export function registrarOcurrencia(
   const cuenta = ajustes.accountId ?? regla.accountId;
   exigirCuentaActiva(db, cuenta);
 
+  const fecha = ajustes.date ?? fechaDeRegistro(regla.nextDate, hoy());
+  // El mes contable se decide con la fecha programada: el salario del 30 que llega el 28 sigue
+  // siendo el que financia el mes siguiente.
+  const budgetMonth = mesContableDeIngreso(db, { type: regla.type, date: fecha }, regla.nextDate);
+
   const movimiento = db.transaction((tx) => {
     const creado = tx
       .insert(transactions)
@@ -155,7 +164,8 @@ export function registrarOcurrencia(
         amountCents: ajustes.amountCents ?? regla.amountCents,
         accountId: cuenta,
         categoryId: regla.categoryId,
-        date: ajustes.date ?? fechaDeRegistro(regla.nextDate, hoy()),
+        date: fecha,
+        budgetMonth,
         description: regla.name,
         source: 'recurring',
         recurringRuleId: regla.id,
