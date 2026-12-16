@@ -23,4 +23,4 @@ docker compose up --build --watch     # API en http://localhost:3000
 
 ## Documentación general
 
-Visión, modelo de datos, reglas de negocio y despliegue global: [../../docs](../../docs/README.md).
+Visión, modelo de datos, reglas de negocio y despliegue global: [docs/general](general/README.md).

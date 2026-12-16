@@ -3,7 +3,7 @@
 - Motor: **SQLite** con `better-sqlite3`.
 - ORM y migraciones: **Drizzle ORM** + **drizzle-kit**.
 - Archivo: `DATABASE_PATH` (en Docker `/data/financial-control.db`).
-- Modelo completo y reglas del dinero: [docs/04-modelo-de-datos.md](../../docs/04-modelo-de-datos.md).
+- Modelo completo y reglas del dinero: [docs/04-modelo-de-datos.md](general/04-modelo-de-datos.md).
 
 ## Conexión
 
